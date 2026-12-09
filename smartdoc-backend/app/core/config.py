@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     AUTH_COOKIE_SAME_SITE: Literal["lax", "strict", "none"] = "lax"
     AUTH_COOKIE_DOMAIN: str = ""
     TRUST_PROXY: bool = False
+    TRUSTED_PROXY_CIDRS: str = "127.0.0.1/32,::1/128,172.16.0.0/12"
     FRONTEND_URL: str = "http://127.0.0.1:3001"
     GOOGLE_CLIENT_ID: str = Field(default="", repr=False)
     GOOGLE_CLIENT_SECRET: str = Field(default="", repr=False)

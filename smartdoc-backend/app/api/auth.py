@@ -14,7 +14,7 @@ from app.core.auth_cookies import ACCESS_COOKIE, REFRESH_COOKIE, clear_cookies, 
 from app.core.config import settings
 from app.core.datetime_utils import utc_now
 from app.core.limiter import limiter
-from slowapi.util import get_remote_address
+from app.core.client_ip import client_ip
 from app.core.login_throttle import login_throttle
 from app.services.security_audit import record
 from app.core.response import ok_response
@@ -127,7 +127,7 @@ _DUMMY_PASSWORD_HASH = "$2b$12$7YKdR9NBtWOFJkSzUY29QO40u8ui25s/xX.BTesWFOMEKa.S6
 
 
 async def authenticate(body, db, role, request):
-    login_throttle.reserve(str(body.email), get_remote_address(request))
+    login_throttle.reserve(str(body.email), client_ip(request))
     user = (await db.execute(select(User).where(func.lower(User.email) == str(body.email).lower().strip())
                             .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
     usable = len(body.password.encode()) <= 72 and bool(user) and bool(user.hashed_password)
@@ -151,13 +151,13 @@ async def authenticate(body, db, role, request):
 
 
 @router.post("/login", dependencies=[Depends(require_csrf)])
-@limiter.shared_limit("15/minute", scope="auth-login", key_func=get_remote_address)
+@limiter.shared_limit("15/minute", scope="auth-login", key_func=client_ip)
 async def login(request: Request, body: LoginRequest, db: AsyncSession = Depends(get_db)):
     return await authenticate(body, db, "user", request)
 
 
 @router.post("/admin/login", dependencies=[Depends(require_csrf)])
-@limiter.shared_limit("15/minute", scope="auth-login", key_func=get_remote_address)
+@limiter.shared_limit("15/minute", scope="auth-login", key_func=client_ip)
 async def admin_login(request: Request, body: LoginRequest, db: AsyncSession = Depends(get_db)):
     return await authenticate(body, db, "admin", request)
 

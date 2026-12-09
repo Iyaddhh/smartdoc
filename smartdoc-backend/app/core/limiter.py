@@ -2,7 +2,7 @@
 app/core/limiter.py — Inisialisasi rate limiter slowapi.
 """
 from slowapi import Limiter
-from slowapi.util import get_remote_address
+from app.core.client_ip import client_ip
 from app.core.config import settings
 from app.core.security import decode_access_token
 from app.core.auth_cookies import ACCESS_COOKIE
@@ -16,6 +16,6 @@ def rate_limit_identity(request):
         data = decode_access_token(token)
         if data and data.user_id:
             return f"account:{data.user_id}"
-    return f"ip:{get_remote_address(request)}"
+    return f"ip:{client_ip(request)}"
 
 limiter = Limiter(key_func=rate_limit_identity, default_limits=[settings.API_RATE_LIMIT])

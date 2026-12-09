@@ -10,7 +10,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from starlette.responses import FileResponse, JSONResponse
-from slowapi.util import get_remote_address
+from app.core.client_ip import client_ip
 from pypdf import PdfReader
 
 from app.core.workers import run_sync, run_engine
@@ -175,7 +175,7 @@ def preview_pdf(path: Path) -> dict:
 
 
 @router.post("/preview", dependencies=[Depends(preview_capacity)])
-@limiter.shared_limit(settings.PREVIEW_RATE_LIMIT, scope="guest-preview", key_func=get_remote_address, override_defaults=False)
+@limiter.shared_limit(settings.PREVIEW_RATE_LIMIT, scope="guest-preview", key_func=client_ip, override_defaults=False)
 async def guest_preview(request: Request, file: UploadFile = File(...)):
     ext = validate_file_extension(file.filename or "", ALLOWED_CONVERTER_EXTENSIONS)
     content = await validate_and_read_upload(file, ext, settings.guest_max_size_for_extension(ext))
@@ -207,7 +207,7 @@ async def guest_preview(request: Request, file: UploadFile = File(...)):
 
 
 @router.post("/{feature}")
-@limiter.shared_limit(settings.PROCESS_RATE_LIMIT, scope="guest-process", key_func=get_remote_address, override_defaults=False)
+@limiter.shared_limit(settings.PROCESS_RATE_LIMIT, scope="guest-process", key_func=client_ip, override_defaults=False)
 async def guest_process(
     request: Request,
     feature: Literal["converter", "compressor", "splitter", "merger", "watermark", "organizer", "page_numbers"],

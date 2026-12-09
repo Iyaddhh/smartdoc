@@ -272,7 +272,7 @@ Environment Variables `API_INTERNAL_URL=https://api.smartdoc.iyaddhh.tech` dan `
 - `/health` dan `/ready` publik membalas 200 (`env: production`); migration 001–023 diterapkan pada database baru. Melalui Vercel, halaman utama, `/konversi`, `/api/auth/csrf` dan `/api/auth/google/config` membalas 200 dari backend VM.
 - Upload sintetis melalui Vercel external rewrite: kompresi Guest PPTX 20 MB selesai (HTTP 200, hasil terbuka); request 30, 60 dan 100 MiB mencapai backend (401 tanpa login). Request 103 MiB ditolak 413 oleh Caddy secara langsung, tetapi Vercel menampilkannya sebagai 502 `ROUTER_EXTERNAL_TARGET_CONNECTION_ERROR`; validasi frontend mencegah kasus ini pada alur normal.
 - Belum diverifikasi: kompresi PPTX User 100 MB sampai selesai dengan akun login, beban/konkurensi pada VM, dan domain `smartdoc.iyaddhh.tech` sebelum CNAME aktif.
-- Keterbatasan aktif: registrasi/reset password memerlukan transport email production (Brevo belum dikonfigurasi; transport `local` ditolak di luar development), login Google dibatasi development/loopback, dan rate limit berbasis IP melihat alamat proxy (Caddy/Vercel) sehingga belum membedakan pengguna di belakang proxy.
+- Keterbatasan aktif: registrasi/reset password memerlukan transport email production (Brevo belum dikonfigurasi; transport `local` ditolak di luar development), login Google dibatasi development/loopback, dan rate limit memakai IP klien dari header Vercel/Caddy (T-190) yang dapat dipalsukan oleh pemanggil langsung `api.smartdoc` untuk menghindari batas per IP.
 
 ## Konfigurasi pemrosesan
 
@@ -307,7 +307,8 @@ Environment Variables `API_INTERNAL_URL=https://api.smartdoc.iyaddhh.tech` dan `
 | `JWT_ACCESS_EXPIRES_IN` | Durasi access JWT | `15m` |
 | `JWT_REFRESH_EXPIRES_IN` / `JWT_REFRESH_REMEMBER_ME_EXPIRES_IN` | Absolute expiry refresh session | `7d` / `30d` |
 | `AUTH_COOKIE_SECURE` / `AUTH_COOKIE_SAME_SITE` / `AUTH_COOKIE_DOMAIN` | Kebijakan cookies | `false` / `lax` / kosong pada development |
-| `TRUST_PROXY` | Flag dideklarasikan; belum terhubung langsung dengan limiter | `false` |
+| `TRUST_PROXY` | Baca header IP klien dari proxy tepercaya untuk rate limit dan throttle login (aktif di production) | `false` |
+| `TRUSTED_PROXY_CIDRS` | Peer yang boleh mengirim header forwarding, dipisah koma | `127.0.0.1/32,::1/128,172.16.0.0/12` |
 | `MAIL_TRANSPORT` / `MAIL_FROM` | Transport dan sender email | `local` / sender lokal sesuai contoh environment |
 | `SMTP_HOST` / `SMTP_PORT` | Relay SMTP dasar; tanpa login/STARTTLS pada implementasi saat ini | `127.0.0.1` / `1025` |
 | `MAX_UPLOAD_FILES` | Batas jumlah input | `50` |
