@@ -2,6 +2,7 @@
 import io
 import os
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import docx
@@ -222,7 +223,7 @@ async def test_failed_office_preview_does_not_report_fake_page_count(auth_client
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("endpoint,expected", [("/api/documents/first-page-preview", 1), ("/api/splitter/info", 3)])
+@pytest.mark.parametrize("endpoint,expected", [("/api/documents/first-page-preview", 1), ("/api/splitter/info", 3), ("/api/merger/info", 1)])
 async def test_pdf_previews_render_without_poppler(auth_client, tmp_path, monkeypatch, endpoint, expected):
     monkeypatch.setattr(settings, "STORAGE_PATH", str(tmp_path))
     monkeypatch.setenv("PATH", "")
@@ -233,4 +234,29 @@ async def test_pdf_previews_render_without_poppler(auth_client, tmp_path, monkey
     assert data["total_pages"] == 3
     assert len(data["thumbnails"]) == expected
     assert all(value.startswith("data:image/") and len(value) > 50 for value in data["thumbnails"])
+    assert list((tmp_path / "temp").iterdir()) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("feature,expected", [("documents", 1), ("merger", 1), ("splitter", 3)])
+async def test_office_info_converts_once_and_returns_usable_preview(auth_client, tmp_path, monkeypatch, feature, expected):
+    monkeypatch.setattr(settings, "STORAGE_PATH", str(tmp_path))
+    calls = []
+
+    async def convert_once(source, output):
+        calls.append((source, output))
+        pdf(Path(output), pages=3)
+        return True
+
+    monkeypatch.setattr(f"app.api.{feature}.async_convert_office_to_pdf", convert_once)
+    source = io.BytesIO()
+    docx.Document().save(source)
+    endpoint = "/api/documents/first-page-preview" if feature == "documents" else f"/api/{feature}/info"
+    response = await auth_client.post(endpoint, files={"file": ("source.docx", source.getvalue())})
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["total_pages"] == 3
+    assert len(data["thumbnails"]) == expected
+    assert all(value.startswith("data:image/") for value in data["thumbnails"])
+    assert len(calls) == 1
     assert list((tmp_path / "temp").iterdir()) == []

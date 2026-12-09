@@ -8,6 +8,7 @@ from app.core.logger import logger
 from app.core.concurrency import libreoffice_semaphore
 from app.core.config import settings
 from app.core.validators import validate_pdf_pages
+from app.core.office_workspace import office_profile_path
 
 
 def _find_libreoffice_binary() -> str | None:
@@ -50,18 +51,29 @@ async def async_convert_office_to_pdf(input_path: str, output_path: str, timeout
         logger.error("LibreOffice/soffice executable tidak ditemukan di sistem host.")
         return False
 
-    # Create temporary isolated profile directory for this job
-    profile_dir = tempfile.mkdtemp(prefix="lo_profile_")
-    profile_uri = Path(profile_dir).as_uri()
+    # Keep all LibreOffice artifacts in the caller's operation directory.
+    runtime_dir = Path(output_path + ".office-work")
+    created = False
+    profile_created = False
+    profile_dir = None
 
     try:
+        runtime_dir.mkdir(parents=True, exist_ok=False)
+        created = True
+        profile_dir = office_profile_path(output_path)
+        conversion_dir = runtime_dir / "output"
+        profile_dir.parent.mkdir(parents=True, exist_ok=True)
+        profile_dir.mkdir(exist_ok=False)
+        profile_created = True
+        conversion_dir.mkdir()
+        profile_uri = profile_dir.resolve().as_uri()
         async with libreoffice_semaphore:
             cmd = [
                 lo_bin,
                 f"-env:UserInstallation={profile_uri}",
                 "--headless",
                 "--convert-to", "pdf",
-                "--outdir", output_dir,
+                "--outdir", str(conversion_dir),
                 input_path,
             ]
 
@@ -93,7 +105,7 @@ async def async_convert_office_to_pdf(input_path: str, output_path: str, timeout
                 return False
 
             input_stem = Path(input_path).stem
-            generated = Path(output_dir) / f"{input_stem}.pdf"
+            generated = conversion_dir / f"{input_stem}.pdf"
             if generated.exists() and str(generated) != output_path:
                 shutil.move(str(generated), output_path)
 
@@ -105,12 +117,14 @@ async def async_convert_office_to_pdf(input_path: str, output_path: str, timeout
         logger.error(f"LibreOffice exception pada {input_path}: {e}")
         return False
     finally:
-        # Guarantee profile directory cleanup
-        if os.path.exists(profile_dir):
+        # The parent can also remove this workspace after a worker is killed.
+        if profile_created:
+            shutil.rmtree(profile_dir, ignore_errors=True)
+        if created:
             try:
-                shutil.rmtree(profile_dir, ignore_errors=True)
+                shutil.rmtree(runtime_dir, ignore_errors=True)
             except Exception as cleanup_err:
-                logger.warning(f"Gagal membersihkan profile temp LibreOffice {profile_dir}: {cleanup_err}")
+                logger.warning("Gagal membersihkan workspace LibreOffice")
 
 
 def convert_office_to_pdf(input_path: str, output_path: str) -> bool:

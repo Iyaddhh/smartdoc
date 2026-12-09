@@ -22,6 +22,7 @@ from app.services.watermark import apply_watermark_and_security
 from app.services.document_jobs import start_job, complete_job, fail_job
 from app.core.workers import run_engine
 from app.core.security import get_current_user
+from app.services.job_files import staged_job_files
 
 router = APIRouter(
     prefix="/api/watermark",
@@ -73,9 +74,11 @@ async def _run_watermark_job(
 
                 logger.info(f"[job:{job_id}] Watermark/Security selesai -> {output_path}")
 
-            except Exception as e:
+            except BaseException as e:
                 logger.error(f"[job:{job_id}] Watermark/Security error: {e}")
-                await fail_job(db, job_id, document_id, e, [input_path, output_path])
+                await fail_job(db, job_id, document_id, e, [input_path, output_path, input_path + "_temp_wm.pdf"])
+                if not isinstance(e, Exception):
+                    raise
 
 
 
@@ -84,7 +87,6 @@ async def _run_watermark_job(
 async def process_watermark_or_security(
     background_tasks: BackgroundTasks,
     request: Request,
-    save_to_workspace: bool = Form(False),
     inputs: list[UploadFile] = Depends(tool_inputs),
     watermark_text: Optional[str] = Form(None, max_length=200),
     opacity: float = Form(0.25, ge=0, le=1),
@@ -112,42 +114,43 @@ async def process_watermark_or_security(
     os.makedirs(original_dir, exist_ok=True)
     original_path = os.path.join(original_dir, f"{original_id}{ext}")
 
-    with open(original_path, "wb") as f:
-        f.write(content)
+    async with staged_job_files(db, [original_path]):
+        with open(original_path, "wb") as f:
+            f.write(content)
 
-    output_dir = os.path.join(settings.STORAGE_PATH, "results")
-    os.makedirs(output_dir, exist_ok=True)
+        output_dir = os.path.join(settings.STORAGE_PATH, "results")
+        os.makedirs(output_dir, exist_ok=True)
 
-    user_stem = Path(file.filename).stem
-    suffix = "_protected" if (password and not watermark_text) else "_watermarked"
-    custom_output_name = f"{user_stem}{suffix}.pdf"
-    output_filename = f"{original_id}{suffix}.pdf"
-    output_path = os.path.join(output_dir, output_filename)
+        user_stem = Path(file.filename).stem
+        suffix = "_protected" if (password and not watermark_text) else "_watermarked"
+        custom_output_name = f"{user_stem}{suffix}.pdf"
+        output_filename = f"{original_id}{suffix}.pdf"
+        output_path = os.path.join(output_dir, output_filename)
 
-    doc = Document(
-        id=uuid.uuid4(),
-        user_id=current_user.id,
-        feature="watermark",
-        save_requested=save_to_workspace, is_saved=False, source_paths=[original_path],
-        custom_name=custom_output_name,
-        original_file=original_path,
-        output_file=output_path,
-        original_size=len(content),
-        status="pending",
-    )
-    db.add(doc)
-    await db.flush()
+        doc = Document(
+            id=uuid.uuid4(),
+            user_id=current_user.id,
+            feature="watermark",
+            source_paths=[original_path],
+            custom_name=custom_output_name,
+            original_file=original_path,
+            output_file=output_path,
+            original_size=len(content),
+            status="pending",
+        )
+        db.add(doc)
+        await db.flush()
 
-    job = Job(
-        id=uuid.uuid4(),
-        document_id=doc.id,
-        feature="watermark",
-        status="pending",
-        progress=0,
-    )
-    db.add(job)
-    record_document_activity(db, doc, "process_queued")
-    await db.commit()
+        job = Job(
+            id=uuid.uuid4(),
+            document_id=doc.id,
+            feature="watermark",
+            status="pending",
+            progress=0,
+        )
+        db.add(job)
+        record_document_activity(db, doc, "process_queued")
+        await db.commit()
 
     background_tasks.add_task(
         _run_watermark_job,
@@ -172,6 +175,7 @@ async def process_watermark_or_security(
             "document_id": str(doc.id),
             "original_filename": file.filename,
             "custom_name": custom_output_name,
+            "has_password": bool(password),
         },
         message="Job watermark / security berhasil dijadwalkan",
         status_code=202,

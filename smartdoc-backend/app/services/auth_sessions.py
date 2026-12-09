@@ -14,7 +14,9 @@ def profile(user):
     return {"id": str(user.id), "username": user.username, "email": user.email,
             "role": user.role, "is_active": user.is_active, "email_verified": user.email_verified,
             "display_name": user.display_name, "timezone": user.timezone,
-            "onboarding_complete": user.onboarding_complete, "storage_quota_mb": user.storage_quota_mb}
+            "onboarding_complete": user.onboarding_complete,
+            "google_linked": bool(user.google_sub),
+            "needs_password": bool(user.role == "user" and user.google_sub and not user.hashed_password)}
 
 
 def create_session(db, user, remember_me=False, expires_at=None):

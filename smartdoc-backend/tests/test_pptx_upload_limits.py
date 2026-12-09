@@ -29,14 +29,15 @@ def pptx_bytes():
 
 
 @pytest.mark.asyncio
-async def test_pptx_size_header_rejects_over_200_mb_without_reading():
+async def test_pptx_size_header_rejects_over_limit_without_reading():
+    limit_mb = settings.MAX_FILE_SIZE_PPTX_MB
     upload = UploadFile(file=io.BytesIO(), filename="large.pptx",
-                        headers=Headers({"content-length": str(200 * MB + 1)}))
+                        headers=Headers({"content-length": str(limit_mb * MB + 1)}))
     upload.read = AsyncMock()
     with pytest.raises(HTTPException) as error:
         await validate_and_read_upload(upload, ".pptx")
     assert error.value.status_code == 413
-    assert "200 MB" in error.value.detail
+    assert f"{limit_mb} MB" in error.value.detail
     upload.read.assert_not_called()
 
 
@@ -44,8 +45,8 @@ async def test_pptx_size_header_rejects_over_200_mb_without_reading():
 async def test_request_accepts_200_mb_declaration_and_rejects_over_request_limit(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "STORAGE_PATH", str(tmp_path))
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        # Use the real request middleware without allocating a 200 MB fixture.
-        response = await client.post("/api/guest/compressor", headers={"content-length": str(200 * MB)},
+        # Use the real request middleware without allocating a full-size fixture.
+        response = await client.post("/api/guest/compressor", headers={"content-length": str(settings.MAX_FILE_SIZE_PPTX_MB * MB)},
                                      files={"files": ("slides.pptx", pptx_bytes())})
         assert response.status_code == 200, response.text[:300]
         assert len(Presentation(io.BytesIO(response.content)).slides) == 1
@@ -55,14 +56,17 @@ async def test_request_accepts_200_mb_declaration_and_rejects_over_request_limit
 
 
 @pytest.mark.asyncio
-async def test_real_200_mb_pptx_upload_compresses_and_one_byte_over_is_rejected(tmp_path, monkeypatch):
+async def test_real_max_size_pptx_upload_compresses_and_one_byte_over_is_rejected(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "STORAGE_PATH", str(tmp_path / "storage"))
+    # FR-12: Guest default 25 MB; samakan dengan batas User untuk menguji jalur streaming ukuran penuh yang sama.
+    monkeypatch.setattr(settings, "GUEST_MAX_FILE_SIZE_PPTX_MB", settings.MAX_FILE_SIZE_PPTX_MB)
     source = tmp_path / "slides.pptx"
     source.write_bytes(pptx_bytes())
     media_name = "ppt/media/large-media.bin"
     # A stored ZIP member has a local header (30 bytes) and directory entry (46).
     # Stream the payload to disk so fixture creation uses only a 1 MB buffer.
-    payload_size = 200 * MB - source.stat().st_size - 76 - 2 * len(media_name)
+    limit = settings.MAX_FILE_SIZE_PPTX_MB * MB
+    payload_size = limit - source.stat().st_size - 76 - 2 * len(media_name)
     with zipfile.ZipFile(source, "a", compression=zipfile.ZIP_STORED) as archive:
         with archive.open(media_name, "w") as payload:
             chunk = b"x" * MB
@@ -70,7 +74,7 @@ async def test_real_200_mb_pptx_upload_compresses_and_one_byte_over_is_rejected(
                 length = min(payload_size, len(chunk))
                 payload.write(chunk[:length])
                 payload_size -= length
-    assert source.stat().st_size == 200 * MB
+    assert source.stat().st_size == limit
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         with source.open("rb") as stream:
             response = await client.post("/api/guest/compressor", files={"files": ("slides.pptx", stream)})
@@ -82,7 +86,7 @@ async def test_real_200_mb_pptx_upload_compresses_and_one_byte_over_is_rejected(
         with source.open("rb") as stream:
             response = await client.post("/api/guest/compressor", files={"files": ("slides.pptx", stream)})
         assert response.status_code == 413
-        assert "200 MB" in response.text
+        assert f"{settings.MAX_FILE_SIZE_PPTX_MB} MB" in response.text
     assert list((tmp_path / "storage" / "temp" / "guest").iterdir()) == []
 
 
@@ -90,13 +94,23 @@ async def test_real_200_mb_pptx_upload_compresses_and_one_byte_over_is_rejected(
 @pytest.mark.parametrize("feature,expected", [("compressor", 200), ("converter", 413)])
 async def test_guest_pptx_compression_can_exceed_batch_limit(tmp_path, monkeypatch, feature, expected):
     monkeypatch.setattr(settings, "STORAGE_PATH", str(tmp_path))
-    # Scale the old batch cap below a valid PPTX; the new file cap stays 200 MB.
-    monkeypatch.setattr(settings, "MAX_TOTAL_UPLOAD_MB", 0)
+    # Scale the Guest batch cap below a valid PPTX; compression keeps the Guest PPTX file cap (FR-12).
+    monkeypatch.setattr(settings, "GUEST_MAX_TOTAL_UPLOAD_MB", 0)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(f"/api/guest/{feature}", files={"files": ("slides.PPTX", pptx_bytes())})
     assert response.status_code == expected, response.text[:300]
     if expected == 200:
         assert len(Presentation(io.BytesIO(response.content)).slides) == 1
+    assert list((tmp_path / "temp" / "guest").iterdir()) == []
+
+
+@pytest.mark.asyncio
+async def test_guest_pptx_compression_uses_guest_file_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "STORAGE_PATH", str(tmp_path))
+    monkeypatch.setattr(settings, "GUEST_MAX_FILE_SIZE_PPTX_MB", 0)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/guest/compressor", files={"files": ("slides.pptx", pptx_bytes())})
+    assert response.status_code == 413, response.text[:300]
     assert list((tmp_path / "temp" / "guest").iterdir()) == []
 
 
@@ -135,29 +149,3 @@ def test_pptx_archive_still_rejects_excessive_compression_ratio():
     with pytest.raises(HTTPException) as error:
         validate_office_archive(stream.getvalue(), ".pptx")
     assert error.value.status_code == 413
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("feature,accepted", [("compressor", True), ("converter", False)])
-async def test_saved_pptx_uses_compression_limit(tmp_path, monkeypatch, feature, accepted):
-    source = tmp_path / "slides.pptx"
-    source.write_bytes(pptx_bytes())
-    document = SimpleNamespace(is_saved=True, output_file=str(source), custom_name="Slides")
-    monkeypatch.setattr(settings, "MAX_TOTAL_UPLOAD_MB", 0)
-    monkeypatch.setattr("app.services.job_admission.admit_job", AsyncMock())
-    monkeypatch.setattr("app.api.tool_sources.require_document", AsyncMock(return_value=document))
-    monkeypatch.setattr("app.api.tool_sources.download_available", lambda _doc: True)
-    request = Request({"type": "http", "path": f"/api/{feature}/process", "headers": []})
-    sources = tool_inputs(request, file=None, files=[], source_document_id=uuid.uuid4(), source_document_ids=[],
-                          user=SimpleNamespace(id=uuid.uuid4()), db=object())
-    try:
-        if accepted:
-            inputs = await anext(sources)
-            assert len(inputs) == 1
-            assert await inputs[0].read() == source.read_bytes()
-        else:
-            with pytest.raises(HTTPException) as error:
-                await anext(sources)
-            assert error.value.status_code == 413
-    finally:
-        await sources.aclose()

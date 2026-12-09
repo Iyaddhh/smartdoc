@@ -65,6 +65,9 @@ class AuthCacheMiddleware:
 
         async def private_send(message):
             if message["type"] == "http.response.start":
+                if scope["path"] == "/api/auth/google/callback":
+                    # Berlaku juga saat rate limiter menolak sebelum callback dieksekusi.
+                    scope["query_string"] = b""
                 headers = [(key, value) for key, value in message.get("headers", []) if key.lower() != b"cache-control"]
                 # HttpOnly refresh cookies cannot be inspected by browser code. Tell
                 # anonymous clients to keep the 401 without starting a refresh loop.

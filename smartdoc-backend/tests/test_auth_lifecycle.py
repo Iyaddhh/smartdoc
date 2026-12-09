@@ -203,7 +203,8 @@ async def test_refresh_racing_revocation_leaves_no_active_session(accounts, oper
         else:
             path = f"/api/admin/users/{owner.id}" + ("/revoke-sessions" if operation == "revoke" else "")
             method = "POST" if operation == "revoke" else "PATCH"
-            body = None if operation == "revoke" else {"is_active": False, "storage_quota_mb": 500}
+            body = None if operation == "revoke" else {"is_active": False,
+                "expected": {"is_active": True}}
         actor_headers = captured_headers(operator) if operation in {"suspend", "revoke"} else headers
         # Hold the actual account lock while both independent HTTP connections queue.
         async with AsyncSessionLocal() as guard:
@@ -284,7 +285,8 @@ async def test_login_and_suspend_share_account_lock(accounts, first):
         requests = {
             "login": lambda: mutate(browser, "/api/auth/login", {"email": owner.email, "password": "test-password"}),
             "suspend": lambda: mutate(operator, f"/api/admin/users/{owner.id}",
-                                       {"is_active": False, "storage_quota_mb": 500}, method="PATCH"),
+                                       {"is_active": False,
+                                        "expected": {"is_active": True}}, method="PATCH"),
         }
         async with AsyncSessionLocal() as guard:
             await guard.execute(select(User).where(User.id == owner.id).with_for_update())

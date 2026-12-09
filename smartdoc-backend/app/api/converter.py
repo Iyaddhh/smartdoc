@@ -28,6 +28,8 @@ from app.services.converter import (
 from app.services.document_jobs import start_job, complete_job, fail_job
 from app.core.workers import run_engine
 from app.core.security import get_current_user
+from app.services.converter.archive import archive_pages
+from app.services.job_files import cleanup_job_files
 
 router = APIRouter(
     prefix="/api/converter",
@@ -63,6 +65,9 @@ async def _run_convert_job(
     async with job_semaphore:
         async with AsyncSessionLocal() as db:
             final_output_path = output_path
+            pages_directory = output_path + "_pages"
+            zip_output_path = os.path.splitext(output_path)[0] + ".zip"
+            owned_paths = input_paths + [output_path, pages_directory, zip_output_path, zip_output_path + ".partial"]
             try:
                 await start_job(db, job_id, document_id, 25)
 
@@ -99,9 +104,7 @@ async def _run_convert_job(
                             else:
                                 base_output = os.path.splitext(output_path)[0]
                                 zip_output_path = f"{base_output}.zip"
-                                with zipfile.ZipFile(zip_output_path, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
-                                    for p in pages:
-                                        zf.write(p, os.path.basename(p))
+                                await run_engine(archive_pages, pages, zip_output_path)
                                 shutil.rmtree(images_dir, ignore_errors=True)
                                 final_output_path = zip_output_path
                                 final_custom_name = f"{user_stem}.zip"
@@ -114,9 +117,11 @@ async def _run_convert_job(
                 await complete_job(db, job_id, document_id, final_output_path, final_custom_name)
 
                 logger.info(f"[job:{job_id}] Konversi {'berhasil' if success else 'gagal'}: {final_output_path}")
-            except Exception as e:
+            except BaseException as e:
                 logger.error(f"[job:{job_id}] Konversi error: {e}")
-                await fail_job(db, job_id, document_id, e, input_paths + [output_path, final_output_path])
+                await fail_job(db, job_id, document_id, e, owned_paths)
+                if not isinstance(e, Exception):
+                    raise
 
 
 
@@ -125,10 +130,9 @@ async def _run_convert_job(
 async def convert_file(
     background_tasks: BackgroundTasks,
     request: Request,
-    save_to_workspace: bool = Form(False),
     inputs: List[UploadFile] = Depends(tool_inputs),
     output_format: str = Form(...),
-    custom_title: Optional[str] = Form(None),
+    custom_title: Optional[str] = Form(None, max_length=150),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -208,6 +212,12 @@ async def convert_file(
         else:
             user_stem = Path(upload_list[0].filename).stem
 
+        if custom_title and custom_title.strip():
+            user_stem = custom_title.strip()
+        user_stem = "".join("_" if ch in '<>:"/\\|?*' or ord(ch) < 32 else ch for ch in user_stem).strip(" .") or "dokumen"
+        if Path(user_stem).suffix.lower() in {".pdf", ".docx", ".jpg", ".jpeg", ".png", ".zip"}:
+            user_stem = Path(user_stem).stem or "dokumen"
+
         custom_output_name = f"{user_stem}{output_ext}"
         first_ext = Path(upload_list[0].filename).suffix.lower()
 
@@ -215,7 +225,7 @@ async def convert_file(
             id=doc_id,
             user_id=current_user.id,
             feature="converter",
-            save_requested=save_to_workspace, is_saved=False, source_paths=input_paths,
+            source_paths=input_paths,
             custom_name=custom_output_name,
             original_file=input_paths[0],
             output_file=output_path,
@@ -238,8 +248,10 @@ async def convert_file(
         persisted = True
     finally:
         if not persisted:
-            for path in input_paths:
-                Path(path).unlink(missing_ok=True)
+            try:
+                await db.rollback()
+            finally:
+                cleanup_job_files(input_paths)
 
     background_tasks.add_task(
         _run_convert_job,

@@ -17,7 +17,7 @@ from app.core.config import settings
 
 @pytest_asyncio.fixture
 async def account_client(monkeypatch):
-    account = SimpleNamespace(id=uuid4(), username="account", role="user", is_active=True, hashed_password="hash", token_version=0, email="account@example.com", email_verified=True, display_name="Account", timezone="Asia/Jakarta", onboarding_complete=True, storage_quota_mb=500)
+    account = SimpleNamespace(id=uuid4(), username="account", role="user", is_active=True, hashed_password="hash", google_sub=None, token_version=0, email="account@example.com", email_verified=True, display_name="Account", timezone="Asia/Jakarta", onboarding_complete=True)
     db = AsyncMock()
     account.session_id = uuid4()
     db.get.return_value = SimpleNamespace(user_id=account.id, revoked_at=None,

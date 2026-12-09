@@ -5,7 +5,6 @@ from app.core.concurrency import preview_capacity
 import os
 import uuid
 import base64
-import io
 import math
 import asyncio
 from pathlib import Path
@@ -19,17 +18,20 @@ from starlette.background import BackgroundTask
 
 from app.db.base import get_db
 from app.models.document import Document
-from app.services.documents import list_owned_documents
+from app.services.document_permanent_delete import permanently_delete_documents
+from app.services.documents import list_owned_documents, owned_feature_counts
 from app.services.document_policy import require_document, document_scope, DocumentAction
-from app.services.document_storage import download_available, locked_document, remove_files, save_result
+from app.services.job_admission import history_usage, history_quota_bytes
+from app.services.document_storage import download_available, locked_document, remove_files
 from app.models.job import Job
 from app.core.storage import is_storage_file
 from app.core.config import settings
+from app.core.datetime_utils import utc_iso
 from app.core.response import ok_response, fail_response
 from app.core.logger import logger
 from app.core.validators import validate_and_read_upload, validate_image_dimensions, validate_pdf_pages
-from app.services.converter import convert_office_to_pdf
-from app.services.pdf_rendering import render_pdf_page
+from app.services.converter import async_convert_office_to_pdf
+from app.services.pdf_rendering import preview_pdf_page
 from app.core.workers import run_engine
 from app.core.security import get_current_user
 from app.models.user import User
@@ -68,6 +70,9 @@ async def list_documents(
             "total_items": total_items,
             "total_pages": total_pages,
             "items": [_doc_to_dict(d) for d in docs],
+            "feature_counts": await owned_feature_counts(db, current_user.id),
+            "history_quota": {"used_bytes": await history_usage(db, current_user.id),
+                              "limit_bytes": history_quota_bytes()},
         },
         message=f"{len(docs)} dokumen ditemukan"
     )
@@ -117,32 +122,26 @@ async def generate_first_page_preview(request: Request, inputs: list[UploadFile]
 
         if ext in {".docx", ".xlsx", ".pptx"}:
             temp_pdf_to_clean = f"{temp_path}_conv.pdf"
-            await asyncio.to_thread(convert_office_to_pdf, temp_path, temp_pdf_to_clean)
+            await async_convert_office_to_pdf(temp_path, temp_pdf_to_clean)
             working_pdf = temp_pdf_to_clean
 
         if not os.path.exists(working_pdf):
             return fail_response("Gagal membaca dokumen untuk pratinjau.", status_code=400)
 
         # Ambil total halaman terlebih dahulu menggunakan pypdf (ringan)
-        total_pages = await run_engine(validate_pdf_pages, working_pdf)
+        # Validate page before entering the worker so the public 422 remains explicit.
+        total_pages = await asyncio.to_thread(validate_pdf_pages, working_pdf)
         if page > total_pages:
             raise HTTPException(422, "Nomor halaman melebihi jumlah halaman dokumen.")
 
         # Render HANYA halaman pertama untuk thumbnail awal (performa optimal)
         # Gunakan DPI 120 PNG — cukup tajam untuk preview, jauh lebih ringan dari DPI 160
-        image = await run_engine(render_pdf_page, working_pdf, page - 1, 120)
-
-        buf = io.BytesIO()
-        try:
-            image.save(buf, format="PNG", optimize=True)
-        finally:
-            image.close()
-        thumbnail_b64 = f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode('utf-8')}"
+        preview = await run_engine(preview_pdf_page, working_pdf, page)
 
         return ok_response(
             data={
-                "thumbnail": thumbnail_b64,
-                "thumbnails": [thumbnail_b64],
+                "thumbnail": preview["thumbnail"],
+                "thumbnails": preview["thumbnails"],
                 "total_pages": total_pages,
                 "filename": file.filename,
             },
@@ -152,7 +151,7 @@ async def generate_first_page_preview(request: Request, inputs: list[UploadFile]
         raise
     except Exception as e:
         logger.warning(f"Gagal merender pratinjau untuk {file.filename}: {e}")
-        return fail_response(f"Gagal merender pratinjau: {str(e)}", status_code=500)
+        return fail_response("Pratinjau belum dapat dibuat. Silakan coba kembali.", status_code=500)
     finally:
         for p in (temp_path, f"{temp_path}_conv.pdf"):
             if os.path.exists(p):
@@ -247,7 +246,7 @@ async def document_activity(doc_id: uuid.UUID, page: int = Query(1, ge=1),
         {"id": str(row.id), "document_id": str(row.document_id),
          "actor_id": str(row.actor_id) if row.actor_id else None,
          "action": row.action, "outcome": row.outcome, "code": row.code,
-         "created_at": row.created_at.isoformat() + "Z"} for row in rows]})
+         "created_at": utc_iso(row.created_at)} for row in rows]})
 
 
 @router.get("/{doc_id}")
@@ -282,17 +281,16 @@ async def rename_document(
     return ok_response(data=_doc_to_dict(doc), message="Nama dokumen berhasil diperbarui")
 
 
-@router.post("/{doc_id}/save")
-async def save_document(doc_id: uuid.UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
-    document = await locked_document(db, doc_id, current_user.id, DocumentAction.SAVE)
-    try:
-        await save_result(db, document)
-    except HTTPException as error:
-        if error.status_code == 413:
-            await db.commit()  # Persist the allowlisted quota failure event.
-        raise
-    await db.commit()
-    return ok_response(data=_doc_to_dict(document), message="Hasil disimpan ke workspace.")
+@router.delete("/{doc_id}/permanent")
+async def permanent_delete_document(doc_id: uuid.UUID, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    await permanently_delete_documents(db,current_user.id,[doc_id])
+    return ok_response(message="Dokumen dan riwayat terkait dihapus permanen.")
+
+
+@router.post("/batch-permanent-delete")
+async def batch_permanent_delete_documents(body: BatchRequest, current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    count=await permanently_delete_documents(db,current_user.id,body.ids)
+    return ok_response(data={"deleted_count":count},message="Dokumen dan riwayat terkait dihapus permanen.")
 
 
 @router.delete("/{doc_id}")
@@ -301,7 +299,7 @@ async def delete_document(doc_id: uuid.UUID, current_user: User = Depends(get_cu
     await remove_files(db, document)
     record_document_activity(db, document, "deleted")
     await db.commit()
-    return ok_response(message="Berkas dihapus dan kuota dikembalikan. Riwayat aktivitas tetap tersedia.")
+    return ok_response(message="Berkas dihapus. Riwayat aktivitas tetap tersedia.")
 
 
 @router.post("/batch-delete")
@@ -391,10 +389,8 @@ def _doc_to_dict(doc: Document) -> dict:
         "original_size": doc.original_size,
         "output_size": doc.output_size,
         "status": doc.status,
-        "is_saved": doc.is_saved,
-        "stored_size_bytes": doc.stored_size_bytes,
         "download_available": download_available(doc),
-        "expires_at": doc.expires_at.isoformat()+"Z" if doc.expires_at else None,
+        "expires_at": utc_iso(doc.expires_at),
         "storage_notice": doc.storage_notice,
-        "created_at": doc.created_at.isoformat(),
+        "created_at": utc_iso(doc.created_at),
     }

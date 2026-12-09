@@ -1,6 +1,6 @@
 """Run the full suite against a disposable PostgreSQL database and temporary storage.
 
-Usage: .venv\Scripts\python.exe run_tests.py [-q ...]
+Usage: .venv-secure\Scripts\python.exe run_tests.py [-q ...]
 Uses the configured local PostgreSQL account; it needs CREATE DATABASE permission.
 """
 import asyncio

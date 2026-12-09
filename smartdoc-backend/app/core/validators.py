@@ -50,7 +50,8 @@ def upload_size_limit(file: UploadFile, ext: str, max_size_bytes: Optional[int] 
     return max_bytes
 
 
-async def validate_and_read_upload(file: UploadFile, ext: str, max_size_bytes: Optional[int] = None) -> bytes:
+async def validate_and_read_upload(file: UploadFile, ext: str, max_size_bytes: Optional[int] = None,
+                                   *, max_pdf_pages: Optional[int] = None) -> bytes:
     """Read small tool inputs with early limits; large PPTX uses disk staging."""
     max_bytes = upload_size_limit(file, ext, max_size_bytes)
     max_mb = max_bytes // (1024 * 1024)
@@ -78,7 +79,7 @@ async def validate_and_read_upload(file: UploadFile, ext: str, max_size_bytes: O
     content = b"".join(chunks)
     await asyncio.to_thread(validate_file_magic_bytes, content, ext)
     if ext == ".pdf":
-        await asyncio.to_thread(validate_pdf_content, content)
+        await asyncio.to_thread(validate_pdf_content, content, max_pages=max_pdf_pages)
     elif ext in {".jpg", ".jpeg", ".png"}:
         await asyncio.to_thread(validate_image_dimensions, content)
     return content
@@ -185,9 +186,9 @@ def validate_pdf_reader(reader: PdfReader, max_pages: Optional[int] = None) -> i
     return count
 
 
-def validate_pdf_content(content: bytes) -> int:
+def validate_pdf_content(content: bytes, *, max_pages: Optional[int] = None) -> int:
     try:
-        return validate_pdf_reader(PdfReader(io.BytesIO(content)))
+        return validate_pdf_reader(PdfReader(io.BytesIO(content)), max_pages=max_pages)
     except HTTPException:
         raise
     except Exception as exc:

@@ -181,21 +181,6 @@ def test_image_over_pixel_budget_is_retained_without_decode(tmp_path, monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_saved_snapshot_rolls_to_disk_and_closes_on_exit(tmp_path, monkeypatch):
-    source = large_part(tmp_path / "source.pptx")
-    monkeypatch.setattr("app.services.job_admission.admit_job", AsyncMock())
-    monkeypatch.setattr("app.api.tool_sources.require_document", AsyncMock(return_value=SimpleNamespace(is_saved=True, output_file=str(source), custom_name="Review")))
-    monkeypatch.setattr("app.api.tool_sources.download_available", lambda _document: True)
-    generator = tool_inputs(Request({"type": "http", "path": "/api/compressor/process", "headers": []}), file=None, files=[],
-        source_document_id=uuid.uuid4(), source_document_ids=[], user=SimpleNamespace(id=uuid.uuid4()), db=object())
-    snapshot = (await anext(generator))[0]
-    assert snapshot.file._rolled and snapshot.size == source.stat().st_size
-    assert snapshot.file.read(4) == b"PK\x03\x04"
-    await generator.aclose()
-    assert snapshot.file.closed and source.exists()
-
-
-@pytest.mark.asyncio
 @pytest.mark.parametrize("fault", ["commit", "write"])
 async def test_private_compressor_failure_cleans_staging_and_does_not_create_job(auth_headers, tmp_path, monkeypatch, fault):
     monkeypatch.setattr(settings, "STORAGE_PATH", str(tmp_path))
@@ -244,52 +229,26 @@ async def test_compressor_cancellation_cleans_registered_partial_output(tmp_path
 
 
 @pytest.mark.asyncio
-async def test_failed_saved_source_compression_preserves_workspace_original(auth_client, auth_headers, tmp_path, monkeypatch):
-    monkeypatch.setattr(settings, "STORAGE_PATH", str(tmp_path))
-    raw = pptx_bytes()
-    uploaded = await auth_client.post("/api/workspace/documents", files={"file": ("Review.pptx", raw)})
-    assert uploaded.status_code == 201
-    source_id = uuid.UUID(uploaded.json()["data"]["id"])
-    async def fail_commit(_db):
-        raise RuntimeError("synthetic saved-source commit failure")
-    monkeypatch.setattr(AsyncSession, "commit", fail_commit)
-    async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test", headers=auth_headers) as client:
-        response = await client.post("/api/compressor/process", data={"source_document_id": str(source_id)})
-    assert response.status_code == 500
-    async with AsyncSessionLocal() as db:
-        source = await db.get(Document, source_id)
-        assert source.is_saved and Path(source.output_file).read_bytes() == raw
-    assert not list((tmp_path / "work").iterdir()) and not list((tmp_path / "results").iterdir())
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("saved", [False, True])
-async def test_real_200_mb_private_upload_and_workspace_source(auth_client, tmp_path, monkeypatch, saved):
+async def test_real_max_size_private_upload(auth_client, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "STORAGE_PATH", str(tmp_path / "storage"))
     source = tmp_path / "large.pptx"
     source.write_bytes(pptx_bytes())
     name = "ppt/media/large.bin"
-    remaining = 200 * MB - source.stat().st_size - 76 - 2 * len(name)
+    limit = settings.MAX_FILE_SIZE_PPTX_MB * MB
+    remaining = limit - source.stat().st_size - 76 - 2 * len(name)
     with zipfile.ZipFile(source, "a", compression=zipfile.ZIP_STORED) as archive:
         with archive.open(name, "w") as stream:
             while remaining:
                 length = min(remaining, MB)
                 stream.write(b"x" * length)
                 remaining -= length
-    assert source.stat().st_size == 200 * MB
-    if saved:
-        with source.open("rb") as stream:
-            uploaded = await auth_client.post("/api/workspace/documents", files={"file": ("Review.pptx", stream)})
-        assert uploaded.status_code == 201, uploaded.text
-        source_id = uploaded.json()["data"]["id"]
-        response = await auth_client.post("/api/compressor/process", data={"source_document_id": source_id})
-    else:
-        with source.open("rb") as stream:
-            response = await auth_client.post("/api/compressor/process", files={"file": ("Review.pptx", stream)})
+    assert source.stat().st_size == limit
+    with source.open("rb") as stream:
+        response = await auth_client.post("/api/compressor/process", files={"file": ("Review.pptx", stream)})
     assert response.status_code == 202, response.text
     result = response.json()["data"]
     job = (await auth_client.get(f"/api/jobs/{result['job_id']}")).json()["data"]
-    assert job["status"] == "done" and job["download_available"] and job["original_size"] == 200 * MB
+    assert job["status"] == "done" and job["download_available"] and job["original_size"] == limit
     async with AsyncSessionLocal() as db:
         document = await db.get(Document, uuid.UUID(result["document_id"]))
         validate_office_archive(Path(document.output_file), ".pptx")
@@ -298,11 +257,8 @@ async def test_real_200_mb_private_upload_and_workspace_source(auth_client, tmp_
             for name in before.namelist():
                 with before.open(name) as first, after.open(name) as second:
                     assert file_digest(first, "sha256").digest() == file_digest(second, "sha256").digest()
-        if saved:
-            original = await db.get(Document, uuid.UUID(source_id))
-            assert original.is_saved and Path(original.output_file).stat().st_size == 200 * MB
     with source.open("ab") as stream:
         stream.write(b"!")
     with source.open("rb") as stream:
-        over = await auth_client.post("/api/workspace/documents" if saved else "/api/compressor/process", files={"file": ("Review.pptx", stream)})
+        over = await auth_client.post("/api/compressor/process", files={"file": ("Review.pptx", stream)})
     assert over.status_code == 413

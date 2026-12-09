@@ -79,7 +79,6 @@ async def _run_compress_job(job_id: str, document_id: str, input_path: str, outp
 async def compress_file(
     background_tasks: BackgroundTasks,
     request: Request,
-    save_to_workspace: bool = Form(False),
     inputs: list[UploadFile] = Depends(tool_inputs),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -103,7 +102,6 @@ async def compress_file(
         custom_output_name = f"{Path(file.filename).stem}_compressed{ext}"
         doc = Document(
             id=doc_id, user_id=current_user.id, feature="compressor",
-            save_requested=save_to_workspace, is_saved=False,
             source_paths=[str(original_path), *([str(pptx_staging_path(output_path))] if ext == ".pptx" else [])], custom_name=custom_output_name,
             original_file=str(original_path), output_file=str(output_path),
             original_size=original_size, status="pending",

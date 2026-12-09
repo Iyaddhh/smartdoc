@@ -16,14 +16,14 @@ def _prepare_working_pdf(path: str, temp_files_to_clean: List[str]) -> str:
     """Konversi file Office atau Gambar ke PDF perantara jika diperlukan."""
     ext = Path(path).suffix.lower()
     if ext in OFFICE_EXTENSIONS:
-        temp_pdf = f"{path}_converted_{uuid.uuid4().hex[:8]}.pdf"
+        temp_pdf = f"{path}_converted.pdf"
         temp_files_to_clean.append(temp_pdf)
         ok = convert_office_to_pdf(path, temp_pdf)
         if not ok or not os.path.exists(temp_pdf):
             raise RuntimeError(f"Gagal mengonversi berkas Office ke PDF: {path}")
         return temp_pdf
     elif ext in IMAGE_EXTENSIONS:
-        temp_pdf = f"{path}_img_{uuid.uuid4().hex[:8]}.pdf"
+        temp_pdf = f"{path}_img.pdf"
         temp_files_to_clean.append(temp_pdf)
         ok = images_to_pdf([path], temp_pdf)
         if not ok or not os.path.exists(temp_pdf):

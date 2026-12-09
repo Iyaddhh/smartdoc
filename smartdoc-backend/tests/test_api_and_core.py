@@ -71,7 +71,7 @@ async def test_global_exception_handler_format_on_422(auth_client: AsyncClient):
 def test_categorized_size_limits_config():
     assert settings.get_max_size_for_extension("docx") == 35 * 1024 * 1024
     assert settings.get_max_size_for_extension("xlsx") == 35 * 1024 * 1024
-    assert settings.get_max_size_for_extension("pptx") == 200 * 1024 * 1024
+    assert settings.get_max_size_for_extension("pptx") == 100 * 1024 * 1024
     assert settings.get_max_size_for_extension("pdf") == 35 * 1024 * 1024
     assert settings.get_max_size_for_extension("png") == 12 * 1024 * 1024
     assert settings.get_max_size_for_extension("jpg") == 12 * 1024 * 1024

@@ -3,23 +3,26 @@ import asyncio
 import secrets
 import uuid
 from datetime import timedelta
+from typing import Literal
 from urllib.parse import urlencode
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from sqlalchemy import select, update, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.auth_cookies import REFRESH_COOKIE, clear_cookies, digest, issue_csrf, require_csrf
+from app.core.auth_cookies import ACCESS_COOKIE, REFRESH_COOKIE, clear_cookies, digest, issue_csrf, require_csrf
 from app.core.config import settings
 from app.core.datetime_utils import utc_now
-from app.core.timezones import WORKSPACE_TIMEZONES
 from app.core.limiter import limiter
+from slowapi.util import get_remote_address
+from app.core.login_throttle import login_throttle
+from app.services.security_audit import record
 from app.core.response import ok_response
-from app.core.security import get_current_user, hash_password, verify_password
+from app.core.security import decode_access_token, get_current_user, hash_password, oauth2_scheme, verify_password
 from app.db.base import get_db
 from app.models.auth_session import AuthActionToken, AuthSession
 from app.models.user import User
-from app.services.auth_sessions import create_session, profile, set_session_cookies, revoke_account_sessions
+from app.services.auth_sessions import create_session, lock_account, profile, set_session_cookies, revoke_account_sessions
 from app.services.mail import send_auth_mail
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
@@ -67,15 +70,14 @@ class ResetRequest(PasswordInput):
 
 class ProfileRequest(Input):
     display_name: str = Field(min_length=1, max_length=100)
-    timezone: str = "Asia/Jakarta"
+    timezone: Literal["Asia/Jakarta"] = "Asia/Jakarta"
+    password: str | None = Field(default=None, min_length=8, max_length=72)
+    confirm_password: str | None = Field(default=None, max_length=72)
 
-    @field_validator("timezone")
+    @field_validator("password")
     @classmethod
-    def valid_timezone(cls, value):
-        if value not in WORKSPACE_TIMEZONES:
-            raise ValueError("Zona waktu tidak valid.")
-        return value
-
+    def initial_password_limit(cls, value):
+        return PasswordInput.password_limit(value) if value is not None else value
 
 async def send_action(db, user, purpose):
     await db.execute(update(AuthActionToken).where(AuthActionToken.user_id == user.id,
@@ -121,17 +123,27 @@ async def register(request: Request, body: RegisterRequest, db: AsyncSession = D
     return ok_response(message="Jika alamat ini dapat didaftarkan, instruksi verifikasi akan dikirim.", status_code=201)
 
 
-async def authenticate(body, db, role):
+_DUMMY_PASSWORD_HASH = "$2b$12$7YKdR9NBtWOFJkSzUY29QO40u8ui25s/xX.BTesWFOMEKa.S6wyn6"
+
+
+async def authenticate(body, db, role, request):
+    login_throttle.reserve(str(body.email), get_remote_address(request))
     user = (await db.execute(select(User).where(func.lower(User.email) == str(body.email).lower().strip())
                             .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
-    valid = len(body.password.encode()) <= 72 and bool(user) and await asyncio.to_thread(verify_password, body.password, user.hashed_password)
+    usable = len(body.password.encode()) <= 72 and bool(user) and bool(user.hashed_password)
+    checked = await asyncio.to_thread(verify_password, body.password if usable else "invalid-login-input",
+                                      user.hashed_password if usable else _DUMMY_PASSWORD_HASH)
+    valid = usable and checked
     if not valid:
         raise HTTPException(401, "Email atau password salah.")
     if not user.is_active or user.role != role:
+        request.state.audit_code = "ACCOUNT_UNAVAILABLE"
         raise HTTPException(403, "Akun tidak aktif atau halaman login tidak sesuai role.")
     if not user.email_verified:
+        request.state.audit_code = "EMAIL_UNVERIFIED"
         raise HTTPException(403, "Verifikasi email sebelum masuk.")
     session, raw = create_session(db, user, body.remember_me)
+    record(db, request, f"auth.{role}.login", actor_id=user.id, target_id=user.id)
     await db.commit()
     response = ok_response(data=profile(user), message="Login berhasil.")
     set_session_cookies(response, user, session, raw)
@@ -139,15 +151,15 @@ async def authenticate(body, db, role):
 
 
 @router.post("/login", dependencies=[Depends(require_csrf)])
-@limiter.shared_limit("15/minute", scope="auth-login")
+@limiter.shared_limit("15/minute", scope="auth-login", key_func=get_remote_address)
 async def login(request: Request, body: LoginRequest, db: AsyncSession = Depends(get_db)):
-    return await authenticate(body, db, "user")
+    return await authenticate(body, db, "user", request)
 
 
 @router.post("/admin/login", dependencies=[Depends(require_csrf)])
-@limiter.shared_limit("15/minute", scope="auth-login")
+@limiter.shared_limit("15/minute", scope="auth-login", key_func=get_remote_address)
 async def admin_login(request: Request, body: LoginRequest, db: AsyncSession = Depends(get_db)):
-    return await authenticate(body, db, "admin")
+    return await authenticate(body, db, "admin", request)
 
 
 @router.get("/me")
@@ -156,14 +168,41 @@ async def me(user: User = Depends(get_current_user)):
 
 
 @router.patch("/profile")
-async def edit_profile(body: ProfileRequest, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def edit_profile(body: ProfileRequest, request: Request, user: User = Depends(get_current_user),
+                       db: AsyncSession = Depends(get_db), token: str | None = Depends(oauth2_scheme)):
+    user = await lock_account(db, user.id)
+    token_data = decode_access_token(token or request.cookies.get(ACCESS_COOKIE, ""))
+    if not user or not user.is_active or not user.email_verified:
+        raise HTTPException(403, "Akun tidak dapat diperbarui.")
+    if not token_data or token_data.token_version != user.token_version:
+        raise HTTPException(401, "Sesi telah berakhir. Silakan masuk kembali.")
+    current = (await db.execute(select(AuthSession).where(AuthSession.id == uuid.UUID(token_data.session_id))
+                               .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
+    if not current or current.user_id != user.id or current.revoked_at or current.expires_at <= utc_now():
+        raise HTTPException(401, "Sesi telah berakhir. Silakan masuk kembali.")
+    needs_password = bool(user.role == "user" and user.google_sub and not user.hashed_password)
+    if needs_password and (body.password is None or body.password != body.confirm_password):
+        raise HTTPException(422, "Buat password SmartDoc dan isi konfirmasi yang sama untuk menyelesaikan profil.")
+    if not needs_password and (body.password is not None or body.confirm_password is not None):
+        raise HTTPException(422, "Password sudah tersedia. Gunakan fitur lupa password untuk memperbaruinya.")
     user.display_name = body.display_name.strip()
     if not user.display_name:
         raise HTTPException(422, "Nama tampilan wajib diisi.")
     user.timezone = body.timezone
+    replacement = None
+    if needs_password:
+        user.hashed_password = await asyncio.to_thread(hash_password, body.password)
+        if current.expires_at <= utc_now():
+            raise HTTPException(401, "Sesi telah berakhir. Silakan masuk kembali.")
+        await revoke_account_sessions(db, user)
+        replacement = create_session(db, user, current.remember_me, current.expires_at)
     user.onboarding_complete = True
     await db.commit()
-    return ok_response(data=profile(user))
+    response = ok_response(data=profile(user))
+    if replacement:
+        session, raw = replacement
+        set_session_cookies(response, user, session, raw)
+    return response
 
 
 @router.post("/refresh", dependencies=[Depends(require_csrf)])

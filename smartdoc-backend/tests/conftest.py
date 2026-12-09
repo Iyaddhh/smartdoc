@@ -13,9 +13,12 @@ TEST_SESSION_ID = "a3a477a7-3a4b-4dde-8bbd-30aa31cfa900"
 def reset_rate_limits():
     """Keep each test independent while preserving rate-limit assertions within it."""
     from app.core.limiter import limiter
+    from app.core.login_throttle import login_throttle
+    login_throttle.reset()
     limiter.reset()
     yield
     limiter.reset()
+    login_throttle.reset()
 
 @pytest.fixture
 def auth_token() -> str:

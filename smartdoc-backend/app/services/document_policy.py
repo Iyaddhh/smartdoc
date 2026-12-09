@@ -1,6 +1,6 @@
 """Private-workspace authorization. Platform admins have no content bypass.
 
-Keep resource state (expiry, processing status, quota) outside this policy.
+Keep resource state (expiry, processing status) outside this policy.
 All supported actions currently require ownership; actions are explicit so a
 future sharing policy can evolve without silently authorizing new operations.
 """
@@ -17,9 +17,7 @@ class DocumentAction(str, Enum):
     PREVIEW = "preview"
     PROCESS = "process"
     UPDATE = "update"
-    SAVE = "save"
     DELETE = "delete"
-    LINK = "link"
 
 
 def document_scope(user_id, action=DocumentAction.READ):
@@ -32,7 +30,7 @@ def document_scope(user_id, action=DocumentAction.READ):
 async def require_document(db, document_id, user_id, action=DocumentAction.READ, *, lock=False):
     scope = document_scope(user_id, action)
     if lock:
-        # Quota/storage mutations always lock account before document.
+        # Storage mutations always lock account before document.
         await db.execute(select(User.id).where(User.id == user_id).with_for_update())
     query = select(Document).where(Document.id == document_id, scope)
     if lock:

@@ -6,14 +6,15 @@ import shutil
 from pathlib import Path
 
 from app.core.config import settings
+from app.core.datetime_utils import utc_iso
 from app.services.converter.office import _find_libreoffice_binary
 
-FEATURES = ("converter", "compressor", "splitter", "merger", "watermark")
+FEATURES = ("converter", "compressor", "splitter", "merger", "watermark", "organizer", "page_numbers")
 STATUSES = ("pending", "processing", "done", "failed")
 
 
 def timestamp(value):
-    return value.isoformat() + "Z" if value else None
+    return utc_iso(value)
 
 
 def process_metadata(row):
@@ -25,11 +26,19 @@ def process_metadata(row):
 
 
 def audit_metadata(row):
+    from app.services.security_audit import ACTIONS, CODES, snapshot
     match = re.fullmatch(r"account\.active=(True|False);quota_mb=([0-9]{1,6})", row.action)
-    action = "account.updated" if match else "sessions.revoked" if row.action == "sessions.revoked" else "admin.action"
-    return {"id": str(row.id), "actor_id": str(row.actor_id), "target_id": str(row.target_id),
-            "action": action, "is_active": match[1] == "True" if match else None,
-            "storage_quota_mb": int(match[2]) if match else None, "created_at": timestamp(row.created_at)}
+    action = "account.updated" if match else row.action if row.action in ACTIONS else "admin.action"
+    after = snapshot(row.after_state)
+    if match:
+        after = {"is_active": match[1] == "True", "storage_quota_mb": int(match[2])}
+    return {"id": str(row.id), "actor_id": str(row.actor_id) if row.actor_id else None,
+            "target_id": str(row.target_id) if row.target_id else None,
+            "action": action, "is_active": after.get("is_active") if after else None,
+            "storage_quota_mb": after.get("storage_quota_mb") if after else None,
+            "outcome": row.outcome, "code": row.code if row.code in CODES else None,
+            "request_id": str(row.request_id) if row.request_id else None,
+            "before": snapshot(row.before_state), "after": after, "created_at": timestamp(row.created_at)}
 
 
 def service_diagnostics():
@@ -54,6 +63,9 @@ def public_admin_settings():
                        "image_mb": settings.MAX_FILE_SIZE_IMAGE_MB, "batch_mb": settings.MAX_TOTAL_UPLOAD_MB,
                        "max_files": settings.MAX_UPLOAD_FILES, "max_pages": settings.MAX_PDF_PAGES,
                        "image_edge_px": settings.MAX_IMAGE_DIMENSION_PX, "timeout_seconds": settings.JOB_TIMEOUT_SECONDS,
-                       "process_rate": settings.PROCESS_RATE_LIMIT},
+                       "process_rate": settings.PROCESS_RATE_LIMIT,
+                       "guest_pdf_mb": settings.GUEST_MAX_FILE_SIZE_PDF_MB, "guest_office_mb": settings.GUEST_MAX_FILE_SIZE_DOCUMENT_MB,
+                       "guest_pptx_mb": settings.GUEST_MAX_FILE_SIZE_PPTX_MB, "guest_image_mb": settings.GUEST_MAX_FILE_SIZE_IMAGE_MB,
+                       "guest_batch_mb": settings.GUEST_MAX_TOTAL_UPLOAD_MB, "history_quota_mb": settings.USER_HISTORY_QUOTA_MB},
             "privacy": {"admin_document_access": False, "guest_document_history": False, "raw_job_errors_exposed": False},
             "editable": False}

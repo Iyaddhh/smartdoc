@@ -47,87 +47,11 @@ async def login(c, account, remember=False):
     return response
 
 
-@pytest.mark.asyncio
-async def test_agenda_category_crud_and_duplicate_names(accounts):
-    (owner, other, _), _sent = accounts
-    async with await client() as c, await client() as outsider:
-        await login(c, owner)
-        await login(outsider, other)
-        created = await mutate(c, "/api/workspace/categories", {"name": " Pekerjaan ", "color": "#7C3AED"})
-        assert created.status_code == 201
-        category = created.json()["data"]
-        assert category["name"] == "Pekerjaan" and category["color"] == "#7c3aed"
-        assert (await c.get("/api/workspace/categories")).json()["data"] == [category]
-        assert (await mutate(c, "/api/workspace/categories", {"name": "pekerjaan"})).status_code == 409
-        # Names are unique per owner, not across accounts.
-        assert (await mutate(outsider, "/api/workspace/categories", {"name": "Pekerjaan"})).status_code == 201
-        second = (await mutate(c, "/api/workspace/categories", {"name": "Pribadi"})).json()["data"]
-        assert (await mutate(c, "/api/workspace/categories/" + second["id"], {"name": "PEKERJAAN"}, method="PATCH")).status_code == 409
-        updated = await mutate(c, "/api/workspace/categories/" + category["id"], {"name": "Belajar", "color": "#16a34a"}, method="PATCH")
-        assert updated.status_code == 200 and updated.json()["data"]["name"] == "Belajar"
-        assert (await mutate(c, "/api/workspace/categories/" + category["id"], method="DELETE")).status_code == 200
-        assert len((await c.get("/api/workspace/categories")).json()["data"]) == 1
+def account_update_body(account, active):
+    return {"is_active": active, "expected": {"is_active": account.is_active}}
 
 
 @pytest.mark.asyncio
-async def test_category_deletion_preserves_tasks_events_and_schedule(accounts):
-    (owner, _, _), _sent = accounts
-    async with await client() as c:
-        await login(c, owner)
-        category = (await mutate(c, "/api/workspace/categories", {"name": "Pekerjaan"})).json()["data"]
-        ids = []
-        for kind in ("task", "event"):
-            body = {"kind": kind, "title": kind, "category_id": category["id"], "status": "doing", "priority": "high"}
-            if kind == "task":
-                body["due_at"] = "2026-11-02T09:00"
-            else:
-                body.update(starts_at="2026-11-02T23:30", ends_at="2026-11-03T01:15")
-            response = await mutate(c, "/api/workspace/items", body)
-            assert response.status_code == 201
-            ids.append(response.json()["data"]["id"])
-        before = (await c.get("/api/workspace/items")).json()["data"]
-        assert all(item["category_id"] == category["id"] for item in before)
-        assert (await mutate(c, "/api/workspace/categories/" + category["id"], method="DELETE")).status_code == 200
-        after = (await c.get("/api/workspace/items")).json()["data"]
-        assert {item["id"] for item in after} == set(ids)
-        for item, previous in zip(after, before):
-            assert item["category_id"] is None
-            assert {k: v for k, v in item.items() if k != "category_id"} == {k: v for k, v in previous.items() if k != "category_id"}
-
-
-@pytest.mark.asyncio
-async def test_categories_are_private_even_from_admin(accounts):
-    (owner, other, admin), _sent = accounts
-    async with await client() as c:
-        await login(c, owner)
-        category = (await mutate(c, "/api/workspace/categories", {"name": "Rahasia"})).json()["data"]
-        for account in (other, admin):
-            async with await client() as stranger:
-                await login(stranger, account)
-                assert (await stranger.get("/api/workspace/categories")).json()["data"] == []
-                path = "/api/workspace/categories/" + category["id"]
-                assert (await mutate(stranger, path, {"name": "Hijack"}, method="PATCH")).status_code == 404
-                assert (await mutate(stranger, path, method="DELETE")).status_code == 404
-                assert (await mutate(stranger, "/api/workspace/items", {"kind": "task", "title": "Foreign", "category_id": category["id"]})).status_code == 404
-        item = (await mutate(c, "/api/workspace/items", {"kind": "task", "title": "Owned"})).json()["data"]
-        assert item["category_id"] is None
-        async with await client() as stranger:
-            await login(stranger, other)
-            foreign = (await mutate(stranger, "/api/workspace/categories", {"name": "Other"})).json()["data"]
-        body = {"kind": "task", "title": "Owned", "category_id": foreign["id"]}
-        assert (await mutate(c, "/api/workspace/items/" + item["id"], body, method="PUT")).status_code == 404
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("body", [{"name": "   "}, {"name": "x" * 51}, {"name": "Valid", "color": "red"}, {"name": "Valid", "color": "#fff"}])
-async def test_category_input_validation(accounts, body):
-    (owner, _, _), _sent = accounts
-    async with await client() as c:
-        assert (await c.get("/api/workspace/categories")).status_code == 401
-        await login(c, owner)
-        assert (await mutate(c, "/api/workspace/categories", body)).status_code == 422
-
-
 @pytest.mark.asyncio
 async def test_admin_pages_require_admin_and_do_not_expose_secrets(accounts):
     (owner, _, admin), _sent = accounts
@@ -146,7 +70,7 @@ async def test_admin_pages_require_admin_and_do_not_expose_secrets(accounts):
         assert service["editable"] is False
         assert service["privacy"]["admin_document_access"] is False
         assert service["limits"]["max_pages"] == settings.MAX_PDF_PAGES
-        assert service["limits"]["pptx_mb"] == 200
+        assert service["limits"]["pptx_mb"] == 100
         assert service["limits"]["office_mb"] == 35
 
 
@@ -198,15 +122,15 @@ async def test_admin_account_pagination_and_mutation_audit(accounts):
         response = await c.get("/api/admin/users", params={"search": owner.email})
         data = response.json()["data"]
         assert data["total"] == 1 and len(data["items"]) == 1
-        assert set(data["items"][0]) == {"id", "email", "role", "is_active", "email_verified", "storage_quota_mb", "storage_used_bytes"}
-        response = await mutate(c, f"/api/admin/users/{owner.id}", {"is_active": True, "storage_quota_mb": 123}, method="PATCH")
+        assert set(data["items"][0]) == {"id", "email", "role", "is_active", "email_verified"}
+        response = await mutate(c, f"/api/admin/users/{owner.id}", account_update_body(owner, True), method="PATCH")
         assert response.status_code == 200
-        assert (await mutate(c, f"/api/admin/users/{admin.id}", {"is_active": False, "storage_quota_mb": 123}, method="PATCH")).status_code == 409
-        assert (await mutate(c, f"/api/admin/users/{owner.id}", {"is_active": True, "storage_quota_mb": 1}, method="PATCH")).status_code == 422
+        assert (await mutate(c, f"/api/admin/users/{admin.id}", account_update_body(admin, False), method="PATCH")).status_code == 409
+        assert (await mutate(c, f"/api/admin/users/{owner.id}", {**account_update_body(owner, True), "storage_quota_mb": 100}, method="PATCH")).status_code == 422
         assert (await mutate(c, f"/api/admin/users/{owner.id}/revoke-sessions")).status_code == 200
         entries = (await c.get("/api/admin/audit")).json()["data"]["items"]
-        changed = next(row for row in entries if row["target_id"] == str(owner.id) and row["action"] == "account.updated")
-        assert changed["is_active"] is True and changed["storage_quota_mb"] == 123
+        changed = next(row for row in entries if row["target_id"] == str(owner.id) and row["action"] == "account.updated" and row["outcome"] == "success")
+        assert changed["is_active"] is True and changed.get("storage_quota_mb") is None
         assert any(row["target_id"] == str(owner.id) and row["action"] == "sessions.revoked" for row in entries)
 
 
@@ -233,41 +157,12 @@ async def test_admin_users_are_paginated_in_groups_of_ten(accounts):
 
 
 @pytest.mark.asyncio
-async def test_admin_account_usage_matches_workspace_and_excludes_other_owners(accounts):
-    from app.models.document import Document
-    from sqlalchemy import delete
-    (owner, other, admin), _sent = accounts
-    ids = [uuid.uuid4(), uuid.uuid4(), uuid.uuid4()]
-    async with AsyncSessionLocal() as db:
-        for doc_id, account, original, output in [(ids[0], owner, 20, 10), (ids[1], owner, 30, None), (ids[2], other, 1000, 500)]:
-            db.add(Document(id=doc_id, user_id=account.id, feature="upload", original_file="private.pdf", custom_name="Private filename",
-                            original_size=original, output_size=output, status="done",
-                            is_saved=True, stored_size_bytes=original + (output or 0)))
-        await db.commit()
-    async with await client() as c, await client() as customer:
-        await login(c, admin)
-        await login(customer, owner)
-        detail = (await c.get(f"/api/admin/users/{owner.id}")).json()["data"]
-        listing = (await c.get("/api/admin/users", params={"search": owner.email})).json()["data"]["items"][0]
-        summary = (await customer.get("/api/workspace/summary")).json()["data"]
-        assert detail["storage_used_bytes"] == listing["storage_used_bytes"] == summary["storage_bytes"] == 60
-        assert "Private filename" not in str(detail) and "private.pdf" not in str(detail)
-        assert (await c.get(f"/api/admin/users/{admin.id}")).json()["data"]["storage_used_bytes"] == 0
-        async with AsyncSessionLocal() as db:
-            await db.execute(delete(Document).where(Document.id == ids[0]))
-            await db.commit()
-        assert (await c.get(f"/api/admin/users/{owner.id}")).json()["data"]["storage_used_bytes"] == 30
-
-
-@pytest.mark.asyncio
 async def test_admin_user_detail_is_private_metadata_with_working_account_actions(accounts):
     from app.models.document import Document
-    from app.models.workspace import WorkspaceItem
     (owner, _, admin), _sent = accounts
-    secret = "PRIVATE-file-agenda-" + uuid.uuid4().hex
+    secret = "PRIVATE-file-" + uuid.uuid4().hex
     async with AsyncSessionLocal() as db:
         db.add(Document(id=uuid.uuid4(), user_id=owner.id, feature="upload", original_file=secret + ".pdf", custom_name=secret, original_size=1, status="done"))
-        db.add(WorkspaceItem(id=uuid.uuid4(), user_id=owner.id, kind="task", title=secret, description=secret))
         await db.commit()
     path = f"/api/admin/users/{owner.id}"
     async with await client() as guest, await client() as customer, await client() as administrator:
@@ -278,15 +173,14 @@ async def test_admin_user_detail_is_private_metadata_with_working_account_action
         response = await administrator.get(path)
         assert response.status_code == 200
         data = response.json()["data"]
-        assert set(data) == {"id", "email", "display_name", "role", "is_active", "email_verified", "storage_quota_mb", "created_at", "onboarding_complete", "storage_used_bytes"}
+        assert set(data) == {"id", "email", "display_name", "role", "is_active", "email_verified", "created_at", "onboarding_complete"}
         assert data["email"] == owner.email and data["id"] == str(owner.id)
         assert data["created_at"].endswith("Z")
         assert secret not in response.text and owner.hashed_password not in response.text
         assert (await administrator.get(f"/api/admin/users/{uuid.uuid4()}")).status_code == 404
         assert (await administrator.get("/api/admin/users/invalid-id")).status_code == 422
-        update = {"is_active": True, "storage_quota_mb": 321}
+        update = account_update_body(owner, True)
         assert (await mutate(administrator, path, update, method="PATCH")).status_code == 200
-        assert (await administrator.get(path)).json()["data"]["storage_quota_mb"] == 321
         assert (await mutate(administrator, path, {**update, "role": "admin"}, method="PATCH")).status_code == 422
         assert (await mutate(administrator, path + "/revoke-sessions")).status_code == 200
         assert (await customer.get("/api/auth/me")).status_code == 401
@@ -328,19 +222,19 @@ async def test_admin_monitor_defaults_to_active_and_limits_history_period(accoun
 
 
 @pytest.mark.asyncio
-async def test_history_and_workspace_share_owned_document_queries(accounts):
+async def test_history_excludes_legacy_upload_and_ocr_records(accounts):
     from app.models.document import Document
     from app.services.documents import list_owned_documents
 
     (owner, other, _), _sent = accounts
     async with AsyncSessionLocal() as db:
-        for account, name, feature in [(owner, "Owned report", "upload"),
+        for account, name, feature in [(owner, "Owned report", "compressor"),
                                         (owner, "Other report", "converter"),
                                         (owner, "Legacy report", "ocr"),
-                                        (other, "Private report", "upload")]:
+                                        (owner, "Old upload report", "upload"),
+                                        (other, "Private report", "converter")]:
             db.add(Document(id=uuid.uuid4(), user_id=account.id, feature=feature,
-                            custom_name=name, original_file=name+".pdf", original_size=1, status="done",
-                            is_saved=True, stored_size_bytes=1))
+                            custom_name=name, original_file=name+".pdf", original_size=1, status="done"))
         await db.commit()
         total, first = await list_owned_documents(db, owner.id, page=1, limit=1, search=" report ")
         _, second = await list_owned_documents(db, owner.id, page=2, limit=1, search="report")
@@ -348,10 +242,9 @@ async def test_history_and_workspace_share_owned_document_queries(accounts):
     async with await client() as c:
         await login(c, owner)
         history = (await c.get("/api/documents?search=report")).json()["data"]
-        workspace = (await c.get("/api/workspace/documents?search=report")).json()["data"]
-        assert history["total_items"] == workspace["total"] == 2
-        assert {row["id"] for row in history["items"]} == {row["id"] for row in workspace["items"]}
-        assert {row["name"] for row in workspace["items"]} == {"Owned report", "Other report"}
+        assert history["total_items"] == 2 and history["feature_counts"]["total"] == 2
+        assert {row["custom_name"] for row in history["items"]} == {"Owned report", "Other report"}
+        assert (await c.get("/api/workspace/documents")).status_code == 404
 
 
 @pytest.mark.asyncio
@@ -407,34 +300,23 @@ async def test_csrf_rotation_replay_and_logout_all_devices(accounts):
 
 
 @pytest.mark.asyncio
-async def test_private_documents_calendar_and_admin_boundaries(accounts):
+async def test_private_results_removed_routes_and_admin_boundaries(accounts):
+    from history_fixtures import history_documents
     rows,_ = accounts
+    ids, _paths = await history_documents(rows[0], count=1)
+    doc = str(ids[0])
     async with await client() as a, await client() as b, await client() as admin:
         await login(a,rows[0]); await login(b,rows[1]); await login(admin,rows[2])
-        folder = (await mutate(a,"/api/workspace/folders",{"name":"Kontrak"})).json()["data"]["id"]
-        buf=io.BytesIO(); writer=PdfWriter(); writer.add_blank_page(width=200,height=200); writer.write(buf)
-        response=await a.post("/api/workspace/documents",data={"folder_id":folder},files={"file":("kontrak.pdf",buf.getvalue(),"application/pdf")},headers={"x-csrf-token":a.cookies.get("smartdoc_csrf")})
-        assert response.status_code==201,response.text
-        doc=response.json()["data"]["id"]
+        assert (await a.get(f"/api/documents/{doc}/download")).status_code==200
         assert (await b.get(f"/api/documents/{doc}/download")).status_code==404
         assert (await admin.get(f"/api/documents/{doc}/download")).status_code==404
-        task={"kind":"task","title":"Review kontrak","due_at":"2026-11-01T09:00:00","document_ids":[doc]}
-        response=await mutate(a,"/api/workspace/items",task)
-        assert response.status_code==201,response.text
-        item=response.json()["data"]
-        assert item["due_at"].startswith("2026-11-01T02:00")
-        assert (await mutate(b,"/api/workspace/items",task)).status_code==404
-        assert (await mutate(b,f"/api/workspace/items/{item['id']}",method="DELETE")).status_code==404
-        invalid_event={"kind":"event","title":"Rapat","starts_at":"2026-11-01T12:00:00","ends_at":"2026-11-01T11:00:00"}
-        assert (await mutate(a,"/api/workspace/items",invalid_event)).status_code==422
-        invalid_event["ends_at"]="2026-11-01T13:00:00"
-        assert (await mutate(a,"/api/workspace/items",invalid_event)).status_code==201
-        summary=(await a.get("/api/workspace/summary")).json()["data"]
-        assert summary["document_count"]==1 and summary["open_tasks"]==1
+        for path in ["/api/workspace/summary", "/api/workspace/folders", "/api/workspace/documents", "/api/workspace/items", "/api/workspace/categories"]:
+            assert (await a.get(path)).status_code==404, path
+        assert (await mutate(a,f"/api/documents/{doc}/save")).status_code in (404, 405)
         assert (await a.get("/api/admin/users")).status_code==403
         assert (await admin.get("/api/admin/overview")).status_code==200
-        response=await mutate(admin,f"/api/admin/users/{rows[0].id}",{"is_active":False,"storage_quota_mb":100},method="PATCH")
+        response=await mutate(admin,f"/api/admin/users/{rows[0].id}",account_update_body(rows[0],False),method="PATCH")
         assert response.status_code==200,response.text
-        assert (await a.get("/api/workspace/items")).status_code==403
+        assert (await a.get("/api/documents")).status_code==403
         audit=(await admin.get("/api/admin/audit")).json()["data"]["items"]
         assert any(entry["target_id"]==str(rows[0].id) for entry in audit)

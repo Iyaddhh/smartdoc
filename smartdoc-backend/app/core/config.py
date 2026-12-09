@@ -1,13 +1,14 @@
 import re
 from pathlib import Path
+from urllib.parse import urlsplit
 from typing import Literal
 from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=Path(__file__).resolve().parents[2] / ".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=Path(__file__).resolve().parents[2] / ".env", extra="ignore", hide_input_in_errors=True)
     APP_ENV: str = "development"
-    DATABASE_URL: str = "postgresql+asyncpg://smartdoc:smartdoc_secret@db:5432/smartdoc_db"
+    DATABASE_URL: str = Field(default="postgresql+asyncpg://smartdoc:smartdoc_secret@db:5432/smartdoc_db", repr=False)
     JWT_ACCESS_SECRET: str = Field(
         default="smartdoc-development-only-secret-key-do-not-use-in-production",
         validation_alias=AliasChoices("JWT_ACCESS_SECRET", "SECRET_KEY"),
@@ -21,6 +22,9 @@ class Settings(BaseSettings):
     AUTH_COOKIE_DOMAIN: str = ""
     TRUST_PROXY: bool = False
     FRONTEND_URL: str = "http://127.0.0.1:3001"
+    GOOGLE_CLIENT_ID: str = Field(default="", repr=False)
+    GOOGLE_CLIENT_SECRET: str = Field(default="", repr=False)
+    GOOGLE_REDIRECT_URI: str = ""
     SMTP_HOST: str = "127.0.0.1"
     SMTP_PORT: int = 1025
     MAIL_FROM: str = "SmartDoc <noreply@smartdoc.local>"
@@ -29,16 +33,25 @@ class Settings(BaseSettings):
 
     # Limit ukuran berkas per kategori (MB)
     MAX_FILE_SIZE_DOCUMENT_MB: int = 35   # docx, xlsx
-    MAX_FILE_SIZE_PPTX_MB: int = Field(default=200, ge=1)
+    MAX_FILE_SIZE_PPTX_MB: int = Field(default=100, ge=1)
     MAX_FILE_SIZE_PDF_MB: int = 35        # pdf
     MAX_FILE_SIZE_IMAGE_MB: int = 12      # jpg, jpeg, png
+
+    # Batas tools Guest (FR-12); tidak boleh melebihi batas User yang setara.
+    GUEST_MAX_FILE_SIZE_DOCUMENT_MB: int = Field(default=10, ge=1)
+    GUEST_MAX_FILE_SIZE_PDF_MB: int = Field(default=10, ge=1)
+    GUEST_MAX_FILE_SIZE_IMAGE_MB: int = Field(default=5, ge=1)
+    GUEST_MAX_FILE_SIZE_PPTX_MB: int = Field(default=25, ge=1)
+    GUEST_MAX_TOTAL_UPLOAD_MB: int = Field(default=10, ge=1)
+    # Kuota total hasil Riwayat Dokumen per akun User (FR-12).
+    USER_HISTORY_QUOTA_MB: int = Field(default=250, ge=1)
 
     # Batas non-ukuran berkas
     MAX_IMAGE_DIMENSION_PX: int = 10000   # lebar/tinggi maksimal (px)
     MAX_PDF_PAGES: int = 50               # maksimal halaman PDF
     MAX_UPLOAD_FILES: int = Field(default=50, ge=1, le=1000)
     MAX_TOTAL_UPLOAD_MB: int = Field(default=35, ge=1)
-    MAX_REQUEST_SIZE_MB: int = Field(default=202, ge=1)
+    MAX_REQUEST_SIZE_MB: int = Field(default=102, ge=1)
     MAX_TOTAL_IMAGE_PIXELS: int = Field(default=100_000_000, ge=1)
     MAX_PDF_PAGE_EDGE_POINTS: int = Field(default=2400, ge=72)
     MAX_OFFICE_UNCOMPRESSED_MB: int = Field(default=128, ge=1)
@@ -51,6 +64,7 @@ class Settings(BaseSettings):
     MAX_OFFICE_COMPRESSION_RATIO: int = Field(default=200, ge=1)
     MAX_ACTIVE_JOBS_PER_USER: int = Field(default=2, ge=1)
     MAX_ACTIVE_JOBS_GLOBAL: int = Field(default=12, ge=1)
+    EXECUTION_SLOTS: int = Field(default=3, ge=1, le=8)
     MIN_FREE_DISK_MB: int = Field(default=256, ge=1)
     API_RATE_LIMIT: str = "120/minute"
     PROCESS_RATE_LIMIT: str = "10/minute"
@@ -75,6 +89,15 @@ class Settings(BaseSettings):
         required = max(self.MAX_FILE_SIZE_PPTX_MB, self.MAX_TOTAL_UPLOAD_MB) + 2
         if self.MAX_REQUEST_SIZE_MB < required:
             raise ValueError("MAX_REQUEST_SIZE_MB harus mencakup batas PPTX/batch dan margin multipart 2 MB.")
+        pairs = (
+            (self.GUEST_MAX_FILE_SIZE_DOCUMENT_MB, self.MAX_FILE_SIZE_DOCUMENT_MB),
+            (self.GUEST_MAX_FILE_SIZE_PDF_MB, self.MAX_FILE_SIZE_PDF_MB),
+            (self.GUEST_MAX_FILE_SIZE_IMAGE_MB, self.MAX_FILE_SIZE_IMAGE_MB),
+            (self.GUEST_MAX_FILE_SIZE_PPTX_MB, self.MAX_FILE_SIZE_PPTX_MB),
+            (self.GUEST_MAX_TOTAL_UPLOAD_MB, self.MAX_TOTAL_UPLOAD_MB),
+        )
+        if any(guest > user for guest, user in pairs):
+            raise ValueError("Batas Guest tidak boleh melebihi batas User yang setara.")
         return self
 
     @model_validator(mode="after")
@@ -82,6 +105,26 @@ class Settings(BaseSettings):
         if self.AUTH_COOKIE_SAME_SITE == "none" and not self.AUTH_COOKIE_SECURE:
             raise ValueError("SameSite=none membutuhkan AUTH_COOKIE_SECURE=true.")
         return self
+
+    @model_validator(mode="after")
+    def validate_google_config(self):
+        values = (self.GOOGLE_CLIENT_ID, self.GOOGLE_CLIENT_SECRET, self.GOOGLE_REDIRECT_URI)
+        if any(values) and not all(value.strip() for value in values):
+            raise ValueError("Konfigurasi Google memerlukan CLIENT_ID, CLIENT_SECRET dan REDIRECT_URI lengkap.")
+        if all(values):
+            callback, frontend = urlsplit(self.GOOGLE_REDIRECT_URI), urlsplit(self.FRONTEND_URL)
+            if (callback.scheme not in {"http", "https"} or callback.netloc != frontend.netloc
+                    or callback.scheme != frontend.scheme or callback.path != "/api/auth/google/callback"
+                    or callback.query or callback.fragment or callback.username or callback.password):
+                raise ValueError("Callback Google harus memakai origin FRONTEND_URL dan path /api/auth/google/callback.")
+        return self
+
+    @property
+    def google_enabled(self) -> bool:
+        return bool(self.GOOGLE_CLIENT_ID and self.GOOGLE_CLIENT_SECRET and self.GOOGLE_REDIRECT_URI
+                    and self.APP_ENV.lower() == "development"
+                    and urlsplit(self.FRONTEND_URL).hostname in {"127.0.0.1", "localhost"}
+                    and self.AUTH_COOKIE_SAME_SITE == "lax")
 
     @staticmethod
     def duration_seconds(value: str) -> int:
@@ -104,6 +147,14 @@ class Settings(BaseSettings):
         elif ext_clean in {"jpg", "jpeg", "png"}:
             return self.MAX_FILE_SIZE_IMAGE_MB * 1024 * 1024
         return self.MAX_FILE_SIZE_DOCUMENT_MB * 1024 * 1024
+
+    def guest_max_size_for_extension(self, ext: str) -> int:
+        """Batas per berkas tools Guest dalam bytes (FR-12)."""
+        ext_clean = ext.lower().lstrip(".")
+        mb = {"pptx": self.GUEST_MAX_FILE_SIZE_PPTX_MB, "pdf": self.GUEST_MAX_FILE_SIZE_PDF_MB,
+              "jpg": self.GUEST_MAX_FILE_SIZE_IMAGE_MB, "jpeg": self.GUEST_MAX_FILE_SIZE_IMAGE_MB,
+              "png": self.GUEST_MAX_FILE_SIZE_IMAGE_MB}.get(ext_clean, self.GUEST_MAX_FILE_SIZE_DOCUMENT_MB)
+        return mb * 1024 * 1024
 
     def get_cors_origins(self) -> list[str]:
         """Parse comma-separated CORS allowed origins list."""

@@ -25,6 +25,8 @@ from app.core.validators import (
 from app.services.merger import merge_documents, insert_document
 from app.services.converter import async_convert_office_to_pdf
 from app.services.document_jobs import start_job, complete_job, fail_job
+from app.services.job_files import cleanup_job_files
+from app.services.pdf_rendering import preview_pdf_page
 from app.core.workers import run_engine
 from app.core.security import get_current_user
 
@@ -71,9 +73,13 @@ async def _run_merge_job(
 
                 logger.info(f"[job:{job_id}] Penggabungan dokumen sukses -> {output_path}")
 
-            except Exception as e:
+            except BaseException as e:
                 logger.error(f"[job:{job_id}] Penggabungan dokumen gagal: {e}")
-                await fail_job(db, job_id, document_id, e, input_paths + [output_path])
+                await fail_job(db, job_id, document_id, e, input_paths + [output_path, *[p + suffix for p in input_paths for suffix in ("_converted.pdf", "_img.pdf")]])
+                if not isinstance(e, Exception):
+                    raise
+            finally:
+                cleanup_job_files([p + suffix for p in input_paths for suffix in ("_converted.pdf", "_img.pdf")])
 
 
 
@@ -107,14 +113,14 @@ async def get_merger_document_info(request: Request, inputs: list[UploadFile] = 
                 raise HTTPException(422, "Dokumen Office tidak dapat dibaca untuk pratinjau.")
             working_pdf = temp_pdf_to_clean
 
-        total_pages = 1
+        preview = {"total_pages": 1, "thumbnails": []}
         if ext in {".pdf", ".docx", ".xlsx", ".pptx"}:
-            total_pages = await run_engine(validate_pdf_pages, working_pdf)
+            preview = await run_engine(preview_pdf_page, working_pdf)
 
         return ok_response(
             data={
                 "filename": file.filename,
-                "total_pages": max(1, total_pages),
+                **preview,
                 "file_size": len(content),
             },
             message="Informasi berkas berhasil dimuat",
@@ -133,7 +139,6 @@ async def get_merger_document_info(request: Request, inputs: list[UploadFile] = 
 async def merge_files(
     background_tasks: BackgroundTasks,
     request: Request,
-    save_to_workspace: bool = Form(False),
     files: List[UploadFile] = Depends(tool_inputs),
     merge_mode: Literal["sequence", "insert"] = Form("sequence", description="'sequence' atau 'insert'"),
     insert_position: Literal["start", "end", "custom"] = Form("end", description="'start', 'end', 'custom'"),
@@ -194,7 +199,7 @@ async def merge_files(
             id=doc_id,
             user_id=current_user.id,
             feature="merger",
-            save_requested=save_to_workspace, is_saved=False, source_paths=input_paths,
+            source_paths=input_paths,
             custom_name=user_name,
             original_file=input_paths[0],
             output_file=output_path,
@@ -217,8 +222,10 @@ async def merge_files(
         persisted = True
     finally:
         if not persisted:
-            for path in input_paths:
-                Path(path).unlink(missing_ok=True)
+            try:
+                await db.rollback()
+            finally:
+                cleanup_job_files(input_paths)
 
     background_tasks.add_task(
         _run_merge_job,

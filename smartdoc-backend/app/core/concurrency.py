@@ -1,9 +1,10 @@
 import asyncio
 from fastapi import HTTPException
+from app.core.config import settings
 
 # Global concurrency limits for asynchronous document background jobs
 # Controls overall background tasks to prevent overloading server resources
-job_semaphore = asyncio.Semaphore(3)
+job_semaphore = asyncio.Semaphore(settings.EXECUTION_SLOTS)
 
 # Dedicated lock/semaphore for LibreOffice headless processes to prevent file-lock race conditions
 libreoffice_semaphore = asyncio.Semaphore(1)

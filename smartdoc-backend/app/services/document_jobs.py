@@ -6,7 +6,6 @@ substitute for checking its output (compression may return an unchanged copy).
 """
 import uuid
 from datetime import timedelta
-from fastapi import HTTPException
 from pathlib import Path
 
 from app.core.datetime_utils import utc_now
@@ -15,7 +14,10 @@ from app.core.storage import is_storage_file
 from app.models.document import Document
 from app.models.job import Job
 from app.core.config import settings
-from app.services.document_storage import locked_document, save_result
+from app.services.document_storage import locked_document
+from app.services.job_files import cleanup_job_files
+from app.services.job_errors import failure_code
+from app.core.workers import run_sync
 
 
 async def job_records(db, job_id, document_id):
@@ -56,16 +58,7 @@ async def complete_job(db, job_id, document_id, output_path, custom_name=None):
     job.progress = 100
     job.error = None
     job.finished_at = utc_now()
-    document.is_saved = False
-    document.stored_size_bytes = 0
     document.expires_at = utc_now() + timedelta(hours=settings.TEMP_FILE_TTL_HOURS)
-    if document.save_requested:
-        try:
-            await save_result(db, document)
-        except HTTPException as error:
-            if error.status_code != 413:
-                raise
-            document.storage_notice = "quota_exceeded"
     for path in set([document.original_file, *(document.source_paths or [])]):
         if path and is_storage_file(path) and Path(path).resolve() != Path(output_path).resolve():
             Path(path).unlink(missing_ok=True)
@@ -82,23 +75,16 @@ async def fail_job(db, job_id, document_id, error, paths=()):
     document = await db.get(Document, uuid.UUID(str(document_id)))
     if job and job.document_id == uuid.UUID(str(document_id)):
         job.status = "failed"
-        job.error = str(error) or "Proses dokumen gagal."
+        job.error = failure_code(error)
         job.finished_at = utc_now()
     if document:
         paths = [*paths, document.original_file, document.output_file, *(document.source_paths or [])]
         document.status = "failed"
         document.output_size = None
-        document.is_saved = False
-        document.stored_size_bytes = 0
         document.original_file = ""
         document.output_file = None
         document.source_paths = []
         document.expires_at = None
         record_document_activity(db, document, "process_finished", outcome="failed", code="PROCESS_FAILED", system=True)
     await db.commit()
-    for value in set(paths):
-        if value and is_storage_file(value):
-            try:
-                Path(value).unlink(missing_ok=True)
-            except OSError:
-                logger.warning("Could not remove failed job file: %s", value)
+    await run_sync(cleanup_job_files, paths)

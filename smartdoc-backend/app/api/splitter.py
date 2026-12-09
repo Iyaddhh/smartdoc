@@ -5,8 +5,6 @@ from typing import Literal
 import os
 import uuid
 import asyncio
-import base64
-from io import BytesIO
 from pathlib import Path
 from typing import Optional, List
 from fastapi import Request, APIRouter, Depends, UploadFile, File, Form, BackgroundTasks, HTTPException
@@ -30,9 +28,10 @@ from app.services.splitter import (
     split_all_single_pages,
 )
 from app.services.document_jobs import start_job, complete_job, fail_job
-from app.services.pdf_rendering import render_pdf_page
+from app.services.pdf_rendering import render_thumbnail
 from app.core.workers import run_engine
 from app.core.security import get_current_user
+from app.services.job_files import staged_job_files, cleanup_job_files
 
 router = APIRouter(
     prefix="/api/splitter",
@@ -48,17 +47,7 @@ def _generate_thumbnails(pdf_path: str, max_pages: int = 50) -> List[str]:
     try:
         thumbs = []
         for index in range(min(validate_pdf_pages(pdf_path), max_pages)):
-            page = render_pdf_page(pdf_path, index, 60)
-            try:
-                buf = BytesIO()
-                page.save(buf, format="JPEG", quality=65)
-                b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
-                thumbs.append(f"data:image/jpeg;base64,{b64}")
-            finally:
-                try:
-                    page.close()
-                except Exception:
-                    pass
+            thumbs.append(render_thumbnail(pdf_path, index, 60, "JPEG"))
         return thumbs
     except Exception as e:
         logger.warning(f"Thumbnail generation notice: {e}")
@@ -149,16 +138,14 @@ async def _run_split_job(
 
                 logger.info(f"[job:{job_id}] Pemisahan dokumen berhasil: {output_path}")
 
-            except Exception as e:
+            except BaseException as e:
                 logger.error(f"[job:{job_id}] Pemisahan dokumen gagal: {e}")
-                await fail_job(db, job_id, document_id, e, [input_path, output_path])
+                await fail_job(db, job_id, document_id, e, [input_path, output_path, output_path + "_temp.pdf", str(Path(output_path).parent / f"temp_split_{Path(output_path).stem}")])
+                if not isinstance(e, Exception):
+                    raise
 
             finally:
-                if temp_pdf_to_clean and os.path.exists(temp_pdf_to_clean):
-                    try:
-                        os.remove(temp_pdf_to_clean)
-                    except Exception:
-                        pass
+                cleanup_job_files([temp_pdf_to_clean, output_path + "_temp.pdf"])
 
 
 @router.post("/info", dependencies=[Depends(preview_capacity)])
@@ -222,7 +209,6 @@ async def get_document_info(request: Request, inputs: list[UploadFile] = Depends
 async def split_document(
     background_tasks: BackgroundTasks,
     request: Request,
-    save_to_workspace: bool = Form(False),
     inputs: list[UploadFile] = Depends(tool_inputs),
     split_mode: Literal["extract_range", "fixed_interval", "all_single"] = Form(..., description="'extract_range', 'fixed_interval', 'all_single'"),
     range_expression: Optional[str] = Form(None, description="cth: '1-3, 5, 8-10'"),
@@ -246,47 +232,48 @@ async def split_document(
     os.makedirs(original_dir, exist_ok=True)
     original_path = os.path.join(original_dir, f"{original_id}{ext}")
 
-    with open(original_path, "wb") as f:
-        f.write(content)
+    async with staged_job_files(db, [original_path]):
+        with open(original_path, "wb") as f:
+            f.write(content)
 
-    user_stem = Path(file.filename).stem
-    output_dir = os.path.join(settings.STORAGE_PATH, "results")
-    os.makedirs(output_dir, exist_ok=True)
+        user_stem = Path(file.filename).stem
+        output_dir = os.path.join(settings.STORAGE_PATH, "results")
+        os.makedirs(output_dir, exist_ok=True)
 
-    if split_mode == "extract_range":
-        out_ext = ".docx" if output_format == "docx" else ".pdf"
-        output_filename = f"{original_id}_extracted{out_ext}"
-        custom_output_name = f"{user_stem}_extracted{out_ext}"
-    else:
-        out_ext = ".zip"
-        output_filename = f"{original_id}_split.zip"
-        custom_output_name = f"{user_stem}_split_parts.zip"
+        if split_mode == "extract_range":
+            out_ext = ".docx" if output_format == "docx" else ".pdf"
+            output_filename = f"{original_id}_extracted{out_ext}"
+            custom_output_name = f"{user_stem}_extracted{out_ext}"
+        else:
+            out_ext = ".zip"
+            output_filename = f"{original_id}_split.zip"
+            custom_output_name = f"{user_stem}_split_parts.zip"
 
-    output_path = os.path.join(output_dir, output_filename)
+        output_path = os.path.join(output_dir, output_filename)
 
-    doc = Document(
-        id=uuid.uuid4(),
-        user_id=current_user.id,
-        feature="splitter",
-        save_requested=save_to_workspace, is_saved=False, source_paths=[original_path],
-        custom_name=custom_output_name,
-        original_file=original_path,
-        output_file=output_path,
-        original_size=len(content),
-        status="pending",
-    )
-    db.add(doc)
+        doc = Document(
+            id=uuid.uuid4(),
+            user_id=current_user.id,
+            feature="splitter",
+            source_paths=[original_path],
+            custom_name=custom_output_name,
+            original_file=original_path,
+            output_file=output_path,
+            original_size=len(content),
+            status="pending",
+        )
+        db.add(doc)
 
-    job = Job(
-        id=uuid.uuid4(),
-        document_id=doc.id,
-        feature="splitter",
-        status="pending",
-        progress=0,
-    )
-    db.add(job)
-    record_document_activity(db, doc, "process_queued")
-    await db.commit()
+        job = Job(
+            id=uuid.uuid4(),
+            document_id=doc.id,
+            feature="splitter",
+            status="pending",
+            progress=0,
+        )
+        db.add(job)
+        record_document_activity(db, doc, "process_queued")
+        await db.commit()
 
     background_tasks.add_task(
         _run_split_job,

@@ -7,7 +7,12 @@ from app.db.base import AsyncSessionLocal
 from app.models.job import Job
 from app.services.document_policy import document_scope
 from test_cookie_workspace import accounts, client, login, mutate
-from test_workspace_document_tools import upload, post
+from history_fixtures import history_documents
+
+
+async def upload(account, name="synthetic.pdf"):
+    ids, _paths = await history_documents(account, count=1, names=[name])
+    return str(ids[0])
 
 
 @pytest.mark.asyncio
@@ -17,30 +22,27 @@ async def test_other_account_and_admin_cannot_access_any_document_path(accounts,
     async with await client() as owner, await client() as outsider:
         await login(owner, users[0])
         await login(outsider, users[outsider_index])
-        document_id = await upload(owner, "private-policy.pdf")
+        document_id = await upload(users[0], "private-policy.pdf")
         job_id = uuid.uuid4()
         async with AsyncSessionLocal() as db:
             db.add(Job(id=job_id, document_id=uuid.UUID(document_id), feature="converter", status="done", progress=100))
             await db.commit()
         for path in [f"/api/documents/{document_id}", f"/api/documents/{document_id}/download",
-                     f"/api/documents/{document_id}/preview", f"/api/workspace/documents/{document_id}",
-                     f"/api/jobs/{job_id}"]:
+                     f"/api/documents/{document_id}/preview", f"/api/jobs/{job_id}"]:
             assert (await outsider.get(path)).status_code == 404, path
         for path, method, data in [
             (f"/api/documents/{document_id}", "PATCH", {"custom_name": "hijacked.pdf"}),
             (f"/api/documents/{document_id}", "DELETE", None),
-            (f"/api/documents/{document_id}/save", "POST", None),
-            (f"/api/workspace/documents/{document_id}/folder", "PATCH", {"folder_id": None}),
-            ("/api/workspace/items", "POST", {"kind": "task", "title": "Forbidden link", "document_ids": [document_id]}),
         ]:
             assert (await mutate(outsider, path, data, method=method)).status_code == 404, path
         for path in ["/api/documents/first-page-preview", "/api/merger/info", "/api/splitter/info",
                      "/api/converter/process", "/api/compressor/process", "/api/splitter/process",
                      "/api/merger/process", "/api/watermark/process"]:
-            response = await post(outsider, path, {"source_document_id": document_id, "output_format": "png"})
-            assert response.status_code == 404, (path, response.text)
-        for path, key in [("/api/documents?search=private-policy", "items"), ("/api/workspace/documents?search=private-policy", "items")]:
-            assert (await outsider.get(path)).json()["data"][key] == []
+            # Stored documents are no longer accepted as tool input; the identifier is ignored.
+            response = await outsider.post(path, data={"source_document_id": document_id, "output_format": "png"},
+                                           headers={"x-csrf-token": outsider.cookies.get("smartdoc_csrf")})
+            assert response.status_code not in (200, 202), (path, response.text)
+        assert (await outsider.get("/api/documents?search=private-policy")).json()["data"]["items"] == []
         assert (await owner.get(f"/api/documents/{document_id}/download")).status_code == 200
         assert (await owner.get(f"/api/documents/{document_id}")).json()["data"]["custom_name"] == "private-policy.pdf"
 
@@ -51,8 +53,8 @@ async def test_mixed_batch_download_filters_and_delete_is_atomic(accounts):
     async with await client() as owner, await client() as other:
         await login(owner, users[0])
         await login(other, users[1])
-        own_id = await upload(owner, "own.pdf")
-        foreign_id = await upload(other, "foreign.pdf")
+        own_id = await upload(users[0], "own.pdf")
+        foreign_id = await upload(users[1], "foreign.pdf")
         response = await mutate(owner, "/api/documents/batch-download", {"ids": [own_id, foreign_id]})
         assert response.status_code == 200
         with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
@@ -78,12 +80,11 @@ async def test_guest_and_revoked_session_cannot_read_private_content(accounts):
     async with await client() as owner, await client() as second_session, await client() as guest:
         await login(owner, users[0])
         await login(second_session, users[0])
-        document_id = await upload(owner)
-        paths = ["/api/documents", "/api/workspace/documents", f"/api/documents/{document_id}/download",
-                 f"/api/documents/{document_id}/preview", f"/api/workspace/documents/{document_id}"]
+        document_id = await upload(users[0])
+        paths = ["/api/documents", f"/api/documents/{document_id}/download", f"/api/documents/{document_id}/preview"]
         for path in paths:
             assert (await guest.get(path)).status_code == 401
-        assert (await second_session.get(paths[2])).status_code == 200
+        assert (await second_session.get(paths[1])).status_code == 200
         assert (await mutate(owner, "/api/auth/logout")).status_code == 200
         # This browser still has its old cookies; revocation must be server-side.
         for path in paths:

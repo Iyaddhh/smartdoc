@@ -76,7 +76,6 @@ async def recover_interrupted_jobs(db):
         update(Document).where(
             Document.id.in_({job.document_id for job in rows}),
             Document.status.in_(ACTIVE_STATUSES),
-            Document.is_saved.is_(False),
         ).values(status="failed", output_size=None,
                  expires_at=finished_at + timedelta(hours=settings.TEMP_FILE_TTL_HOURS))
     )

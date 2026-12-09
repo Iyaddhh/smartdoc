@@ -169,6 +169,8 @@ async def get_current_user(
     session = await db.get(AuthSession, uuid.UUID(token_data.session_id))
     if not session or session.user_id != user.id or session.revoked_at or session.expires_at <= datetime.now(timezone.utc).replace(tzinfo=None):
         raise credentials_exception
+    if request:
+        request.state.audit_actor_id = user.id
     return user
 
 

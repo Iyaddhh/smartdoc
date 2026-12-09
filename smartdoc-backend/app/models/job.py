@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, Text, Integer, DateTime, ForeignKey, Index
+from sqlalchemy import Column, String, Text, Integer, DateTime, ForeignKey, Index, Boolean
 from sqlalchemy.dialects.postgresql import UUID
 from app.db.base import Base
 
@@ -11,6 +11,7 @@ class Job(Base):
     document_id = Column(UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False)
     feature = Column(String(50), nullable=False)
     status = Column(String(50), default="pending", nullable=False)  # pending/processing/done/failed
+    analytics_finalized = Column(Boolean, nullable=False, default=False, server_default="false")
     progress = Column(Integer, default=0, nullable=False)           # 0 - 100
     error = Column(Text, nullable=True)
     started_at = Column(DateTime, nullable=True)

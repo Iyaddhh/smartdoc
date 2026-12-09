@@ -26,6 +26,7 @@ from app.services.merger.pdf import merge_documents, insert_document
 from app.services.pdf_rendering import render_pdf_page
 from app.services.splitter import extract_pages_to_pdf, split_pdf_by_chunks, split_all_single_pages
 from app.services.watermark import apply_watermark_and_security
+from app.services.guest_pdf_pages import organize_pdf, number_pdf, parse_page_layout
 
 router = APIRouter(prefix="/api/guest", tags=["Guest tools"])
 
@@ -70,11 +71,21 @@ async def process_files(feature: str, paths: list[Path], directory: Path, output
                         watermark_text: str, password: str, merge_mode: str = "combine",
                         insert_position: str = "end", after_page: int = 1,
                         opacity: float = 0.25, angle: float = 45, font_size: int = 44,
-                        color_hex: str = "#64748b") -> Path:
+                        color_hex: str = "#64748b", page_order: str = "[]", page_rotations: str = "[]",
+                        number_start: int = 1, number_position: str = "bottom-center") -> Path:
     first = paths[0]
     target = directory / "hasil.pdf"
     success = False
-    if feature == "converter":
+    if feature == "organizer":
+        count = await run_sync(validate_pdf_pages, str(first))
+        try:
+            parse_page_layout(page_order, page_rotations, count)
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from None
+        success = await run_engine(organize_pdf, str(first), str(target), page_order, page_rotations)
+    elif feature == "page_numbers":
+        success = await run_engine(number_pdf, str(first), str(target), number_start, number_position)
+    elif feature == "converter":
         if output_format == "pdf" and all(p.suffix in {".jpg", ".jpeg", ".png"} for p in paths):
             success = await run_engine(images_to_pdf, [str(p) for p in paths], str(target))
         elif first.suffix in {".docx", ".xlsx", ".pptx"} and output_format == "pdf":
@@ -167,7 +178,7 @@ def preview_pdf(path: Path) -> dict:
 @limiter.shared_limit(settings.PREVIEW_RATE_LIMIT, scope="guest-preview", key_func=get_remote_address, override_defaults=False)
 async def guest_preview(request: Request, file: UploadFile = File(...)):
     ext = validate_file_extension(file.filename or "", ALLOWED_CONVERTER_EXTENSIONS)
-    content = await validate_and_read_upload(file, ext)
+    content = await validate_and_read_upload(file, ext, settings.guest_max_size_for_extension(ext))
     root = Path(settings.STORAGE_PATH) / "temp" / "guest"
     root.mkdir(parents=True, exist_ok=True)
     directory = Path(tempfile.mkdtemp(prefix="request-", dir=root))
@@ -199,7 +210,7 @@ async def guest_preview(request: Request, file: UploadFile = File(...)):
 @limiter.shared_limit(settings.PROCESS_RATE_LIMIT, scope="guest-process", key_func=get_remote_address, override_defaults=False)
 async def guest_process(
     request: Request,
-    feature: Literal["converter", "compressor", "splitter", "merger", "watermark"],
+    feature: Literal["converter", "compressor", "splitter", "merger", "watermark", "organizer", "page_numbers"],
     files: list[UploadFile] = File(...),
     output_format: Literal["pdf", "docx", "jpg", "png"] = Form("pdf"),
     split_mode: Literal["range", "all", "chunks"] = Form("range"),
@@ -214,6 +225,10 @@ async def guest_process(
     angle: float = Form(45, ge=-360, le=360),
     font_size: int = Form(44, ge=1, le=300),
     color_hex: str = Form("#64748b", pattern=r"^#[0-9a-fA-F]{6}$"),
+    page_order: str = Form("[]", max_length=10000),
+    page_rotations: str = Form("[]", max_length=10000),
+    number_start: int = Form(1, ge=1, le=999999),
+    number_position: Literal["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"] = Form("bottom-center"),
 ):
     if not 1 <= len(files) <= settings.MAX_UPLOAD_FILES:
         raise HTTPException(400, "Jumlah berkas tidak valid.")
@@ -232,35 +247,46 @@ async def guest_process(
     except asyncio.TimeoutError:
         raise HTTPException(429, "Server sedang sibuk. Coba lagi sebentar.")
     directory = None
+    analytics_started = None
+    analytics_succeeded = False
     try:
         root = Path(settings.STORAGE_PATH) / "temp" / "guest"
         root.mkdir(parents=True, exist_ok=True)
         directory = Path(tempfile.mkdtemp(prefix="request-", dir=root))
-        allowed = {".pdf", ".docx"} if feature in {"splitter", "watermark"} else ALLOWED_CONVERTER_EXTENSIONS
+        allowed = ({".pdf"} if feature in {"organizer", "page_numbers"} else
+                   {".pdf", ".docx"} if feature in {"splitter", "watermark"} else ALLOWED_CONVERTER_EXTENSIONS)
         paths = []
         size = 0
         for index, upload in enumerate(files):
             ext = validate_file_extension(upload.filename or "", allowed)
             path = directory / f"input-{index}{ext}"
-            max_total_bytes = (settings.get_max_size_for_extension(ext)
-                               if feature == "compressor" and ext == ".pptx"
-                               else settings.MAX_TOTAL_UPLOAD_MB * 1024 * 1024)
+            # FR-12: Guest memakai batas per berkas dan total yang lebih kecil daripada User.
+            per_file_bytes = settings.guest_max_size_for_extension(ext)
+            max_total_bytes = (per_file_bytes if feature == "compressor" and ext == ".pptx"
+                               else settings.GUEST_MAX_TOTAL_UPLOAD_MB * 1024 * 1024)
+            remaining = min(per_file_bytes, max_total_bytes - size)
+            if remaining <= 0:
+                raise HTTPException(413, f"Total berkas melebihi batas {max_total_bytes // (1024 * 1024)} MB per proses untuk pengguna tanpa akun.")
             if feature == "compressor" and ext == ".pptx":
-                size += await stage_pptx_upload(upload, path, max_total_bytes - size)
+                size += await stage_pptx_upload(upload, path, remaining)
             else:
-                content = await validate_and_read_upload(upload, ext, max_total_bytes - size)
+                content = await validate_and_read_upload(upload, ext, remaining)
                 size += len(content)
                 await run_sync(path.write_bytes, content)
                 del content
             paths.append(path)
+        from app.core.datetime_utils import utc_now
+        analytics_started = utc_now()
         task = asyncio.create_task(process_files(feature, paths, directory, output_format, split_mode,
                                                 page_range, chunk_size, watermark_text, password,
-                                                merge_mode, insert_position, after_page, opacity, angle, font_size, color_hex))
+                                                merge_mode, insert_position, after_page, opacity, angle, font_size, color_hex,
+                                                page_order, page_rotations, number_start, number_position))
         try:
             output = await asyncio.shield(task)
         except asyncio.CancelledError:
             await task
             raise
+        analytics_succeeded = True
         return TemporaryDownload(output, directory)
     except BaseException as error:
         if directory is not None:
@@ -270,3 +296,14 @@ async def guest_process(
         raise
     finally:
         job_semaphore.release()
+        if analytics_started is not None:
+            from app.services.analytics import record_guest_attempt
+            from app.core.logger import logger
+            try:
+                await asyncio.wait_for(record_guest_attempt(feature,analytics_started,analytics_succeeded),timeout=2)
+            except asyncio.TimeoutError:
+                logger.warning("Anonymous guest analytics timed out")
+            except asyncio.CancelledError:
+                if directory is not None:
+                    await asyncio.to_thread(shutil.rmtree,directory,True)
+                raise

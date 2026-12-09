@@ -14,6 +14,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
+COPY requirements-bootstrap.txt .
+RUN pip install --no-cache-dir -r requirements-bootstrap.txt
 RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 
@@ -28,6 +30,9 @@ ENV PATH="/install/bin:$PATH"
 ENV PYTHONPATH="/install/lib/python3.11/site-packages:$PYTHONPATH"
 
 WORKDIR /app
+
+COPY requirements-bootstrap.txt .
+RUN pip install --no-cache-dir -r requirements-bootstrap.txt
 
 # Install minimal headless runtime dependencies (official Debian Bookworm packages)
 RUN apt-get update && apt-get install -y --no-install-recommends \
