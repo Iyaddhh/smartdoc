@@ -247,7 +247,19 @@ api.smartdoc.iyaddhh.tech {
 
 ### Vercel
 
-Environment Variables Production: `API_INTERNAL_URL=https://api.smartdoc.iyaddhh.tech` dan `SECURITY_HEADERS_HTTPS=true`. Keduanya dibaca saat build, sehingga perubahan memerlukan redeploy. Push ke `main` memicu deploy production; branch lain menjadi Preview.
+Environment Variables `API_INTERNAL_URL=https://api.smartdoc.iyaddhh.tech` dan `SECURITY_HEADERS_HTTPS=true` diisi terpisah untuk Production dan Preview. Keduanya dibaca saat build, sehingga perubahan memerlukan build baru (push commit atau Redeploy; Redeploy manual di dashboard meminta verifikasi identitas Vercel). Push ke `main` memicu deploy production; branch lain menjadi Preview.
+
+### Alur branch
+
+| Branch | Tujuan | Frontend | Backend |
+| --- | --- | --- | --- |
+| Lokal (laptop) | Mengubah dan menguji semua perubahan, termasuk backend, migration dan tests | `127.0.0.1:3001` | Backend lokal dan database lokal |
+| `development` | Preview di internet sebelum rilis | Vercel Preview, alias tetap `dev-smartdoc.vercel.app` | Backend production `api.smartdoc.iyaddhh.tech` |
+| `main` | Rilis final untuk pengguna | Vercel Production (`smartdoc.iyaddhh.tech`, `main-smartdoc.vercel.app`) | VM menjalankan `main` |
+
+- Push harian hanya ke `development`. `main` diperbarui (merge `development` → `main`) hanya saat rilis, lalu VM menjalankan langkah [Memperbarui deployment](#memperbarui-deployment).
+- Preview memakai backend dan database production. Akun atau dokumen uji yang dibuat dari preview masuk ke data production; gunakan data sintetis dan hapus setelah selesai. Perubahan backend di `development` belum aktif di preview sampai dirilis ke `main`, sehingga perubahan backend diuji di lokal.
+- Backend menolak mutation dari origin yang tidak terdaftar. `CORS_ALLOWED_ORIGINS` di `.env` VM berisi `https://smartdoc.iyaddhh.tech`, `https://main-smartdoc.vercel.app` dan `https://dev-smartdoc.vercel.app`; URL preview per-commit lain (`smartdoc-<hash>-...vercel.app`) hanya untuk melihat halaman. Backend staging terpisah belum disediakan karena belum sepadan untuk proyek ini.
 
 ### Memperbarui deployment
 
