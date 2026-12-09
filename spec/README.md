@@ -144,7 +144,7 @@ Next.js rewrite meneruskan `/api/*` ke backend. Guest processing memiliki proxy 
 
 Frontend mengirim header browser baseline; backend juga mengirim header API agar tetap berlaku setelah rewrite. `SECURITY_HEADERS_HTTPS=false` untuk HTTP lokal. Pada deployment HTTPS yang telah diverifikasi, set `SECURITY_HEADERS_HTTPS=true` **sebelum build frontend** untuk mengaktifkan HSTS halaman; reverse proxy harus menjaga header HTTPS/API yang sesuai. Jangan mengaktifkannya untuk local HTTP. Kontrak CSP/preview serta batas verifikasi production ada di [security.md](security.md). Override minimatch 11.0.1 hanya berlaku pada dependency typescript-estree; upstream 8.72.1 masih memakai versi terdampak. Pertahankan override sampai upstream sudah diperiksa dan `npm audit` serta lint/build lulus tanpa override.
 
-Uji ingress lokal sebelumnya memakai file sintetis tepat 209.715.200 byte (batas lama 200 MB) melalui Next.js ke backend; sejak T-188 batasnya 104.857.600 byte (100 MB) dan uji ingress jaringan pada batas baru belum diulang. Startup menolak `MAX_REQUEST_SIZE_MB` yang tidak mencakup batas file/batch ditambah margin multipart 2 MB. Pengaturan Next.js adalah konfigurasi lokal/self-hosted; hosting target tetap perlu diuji. [Vercel Functions](https://vercel.com/docs/functions/limitations#request-body-size) membatasi payload 4,5 MB bila request melewati Function; external rewrites memiliki jalur reverse proxy tersendiri dan belum diuji pada deployment proyek ini.
+Uji ingress lokal sebelumnya memakai file sintetis tepat 209.715.200 byte (batas lama 200 MB) melalui Next.js ke backend; sejak T-188 batasnya 104.857.600 byte (100 MB) dan uji ingress jaringan pada batas baru belum diulang. Startup menolak `MAX_REQUEST_SIZE_MB` yang tidak mencakup batas file/batch ditambah margin multipart 2 MB. Pengaturan Next.js adalah konfigurasi lokal/self-hosted; hosting target tetap perlu diuji. [Vercel Functions](https://vercel.com/docs/functions/limitations#request-body-size) membatasi payload 4,5 MB bila request melewati Function; external rewrites memakai jalur reverse proxy tersendiri. Pada deployment proyek ini request 100 MiB melalui external rewrite telah mencapai backend; hasil dan batasnya ada di [Deployment production](#deployment-production-azure-vm--vercel).
 
 Fallback `API_INTERNAL_URL` pada source adalah port 8000; panduan native ini memakai 8001 sehingga environment harus diatur eksplisit. Target rewrite Docker diberikan saat build, sehingga perubahan target container memerlukan build ulang frontend.
 
@@ -180,7 +180,7 @@ Jalankan backend/frontend sesuai panduan di atas. Startup backend menerapkan mig
 
 `GET /api/auth/google/config` hanya mengembalikan `enabled`, tanpa credentials. Bila pilihan Google belum muncul, periksa konfigurasi dan restart backend. Jika provider membatalkan/gagal atau callback expired/sudah dipakai, mulai ulang dari tombol; jangan menyalin code/state/token ke chat. Pastikan callback yang dipakai terdaftar di Google; `redirect_uri_mismatch` menunjukkan alamat tidak persis sama. Callback query tidak dicatat oleh access logger lokal aplikasi. Asset `public/google-g.png` berasal dari [logo Google resmi](https://developers.google.com/identity/branding-guidelines).
 
-Milestone ini untuk lokal. Environment Vercel, backend publik, consent production dan login Google interaktif pada deployment belum dikonfigurasi atau diverifikasi. Pengujian otomatis menggunakan Google/API sintetis dan database/storage disposable; login Google sungguhan perlu dicoba manual dengan akun penguji.
+Milestone ini untuk lokal. Vercel dan backend publik sudah dikonfigurasi ([Deployment production](#deployment-production-azure-vm--vercel)), tetapi login Google pada deployment, consent production dan redirect URI production belum dikonfigurasi atau diverifikasi; konfigurasi saat ini menonaktifkan Google di luar development/loopback. Pengujian otomatis menggunakan Google/API sintetis dan database/storage disposable; login Google sungguhan perlu dicoba manual dengan akun penguji.
 
 ## Menjalankan melalui Docker Compose
 
@@ -201,6 +201,66 @@ Compose menyediakan frontend `http://localhost:3000`, backend `http://localhost:
 Sesuaikan `FRONTEND_URL` pada `.env` root dengan origin browser, misalnya `http://localhost:3000`, dan masukkan origin yang sama ke `CORS_ALLOWED_ORIGINS`. Contoh root masih mencantumkan FRONTEND_URL native 3001; menyalinnya tanpa penyesuaian dapat mengarahkan link email dan pemeriksaan origin ke alamat yang berbeda dari frontend Compose. Pilih satu hostname secara konsisten.
 
 Port backend dan database dipublikasikan hanya ke loopback; frontend port 3000 tidak memiliki pembatasan loopback pada Compose. Backend memakai bind mount `./storage` dan `./logs`, database memakai named volume `postgres_data`. Healthcheck backend menggunakan `/ready` yang memeriksa query database, kemampuan menulis storage, dan minimum free disk. Backend Docker berjalan non-root dengan satu worker; frontend memakai standalone output sebagai user node.
+
+## Deployment production (Azure VM + Vercel)
+
+Deployment awal disiapkan 9 Desember 2026 (T-189). Frontend berjalan di Vercel, backend dan PostgreSQL berjalan di satu VM Azure memakai profil `docker-compose.vps.yml`. Browser hanya mengakses origin frontend; Next.js rewrite meneruskan `/api/*` ke backend publik melalui HTTPS.
+
+| Komponen | Lokasi | Catatan |
+| --- | --- | --- |
+| Frontend | Vercel project `smartdoc`, Root Directory `smartdoc-frontend`, Production Branch `main` | Domain `smartdoc.iyaddhh.tech` (CNAME ke Vercel) dan `main-smartdoc.vercel.app` |
+| Backend + database | VM Azure `smartdoc-vm` (East Asia, Standard B2als_v2: 2 vCPU/4 GiB, Ubuntu 24.04, Premium SSD 64 GiB) | `docker compose -f docker-compose.yml -f docker-compose.vps.yml up -d --build backend db` dari `~/smartdoc` (branch `main`) |
+| Reverse proxy + TLS | Caddy di host VM untuk `api.smartdoc.iyaddhh.tech` | Sertifikat Let's Encrypt otomatis; meneruskan ke backend loopback `127.0.0.1:8000` |
+| DNS | name.com zona `iyaddhh.tech` | A `api.smartdoc` → IP statis VM; CNAME `smartdoc` → target yang ditampilkan Vercel |
+
+Region dipilih dari policy subscription Azure for Students ("Allowed resource deployment regions"); Indonesia Central dan Southeast Asia ditolak policy pada subscription ini.
+
+### Server
+
+- Ubuntu diperbarui, swap 2 GB (`vm.swappiness=10`), `ufw` hanya membuka 22/80/443, dan `fail2ban` untuk SSH (5 gagal/10 menit → blokir 1 jam). Docker Engine dan Compose plugin dipasang dari repository resmi Docker.
+- Network security group Azure membuka 80/443 untuk umum; aturan SSH dibatasi ke IP admin. Perbarui aturan tersebut bila IP admin berubah (misalnya `az network nsg rule update ... -n SSH --source-address-prefixes <IP>/32`).
+- `~/smartdoc/.env` (izin 600, tidak di-commit) berisi `APP_ENV=production`, kredensial PostgreSQL, `JWT_ACCESS_SECRET`, `AUTH_COOKIE_SECURE=true`, `FRONTEND_URL`/`CORS_ALLOWED_ORIGINS=https://smartdoc.iyaddhh.tech` dan pengaturan email. Secret dibangkitkan acak di VM; jangan menyalin nilainya ke chat, dokumentasi atau Git.
+- `storage/` dan `logs/` dimiliki uid 1001 (user container). Budget alert Azure `smartdoc-monthly` mengirim peringatan biaya 50/80/100% dari batas bulanan; budget tidak mematikan VM.
+
+Konfigurasi Caddy (`/etc/caddy/Caddyfile`). Batas body memakai satuan biner `MiB` agar sama dengan `MAX_REQUEST_SIZE_MB=102`; `102MB` pada Caddy berarti 10⁶ byte dan menolak upload 100 MiB.
+
+```caddyfile
+api.smartdoc.iyaddhh.tech {
+	encode gzip
+	request_body {
+		max_size 102MiB
+	}
+	reverse_proxy 127.0.0.1:8000 {
+		transport http {
+			read_timeout 330s
+			write_timeout 330s
+		}
+	}
+	log {
+		output file /var/log/caddy/smartdoc-api.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+	}
+}
+```
+
+### Vercel
+
+Environment Variables Production: `API_INTERNAL_URL=https://api.smartdoc.iyaddhh.tech` dan `SECURITY_HEADERS_HTTPS=true`. Keduanya dibaca saat build, sehingga perubahan memerlukan redeploy. Push ke `main` memicu deploy production; branch lain menjadi Preview.
+
+### Memperbarui deployment
+
+1. Merge perubahan ke `main` dan push; Vercel membangun frontend otomatis.
+2. Di VM: `cd ~/smartdoc && git pull && docker compose -f docker-compose.yml -f docker-compose.vps.yml up -d --build backend db`. Startup backend menjalankan migration Alembic dan menandai job terputus sebagai gagal.
+3. Periksa `https://api.smartdoc.iyaddhh.tech/ready` dan halaman frontend.
+
+### Hasil verifikasi dan batas
+
+- `/health` dan `/ready` publik membalas 200 (`env: production`); migration 001–023 diterapkan pada database baru. Melalui Vercel, halaman utama, `/konversi`, `/api/auth/csrf` dan `/api/auth/google/config` membalas 200 dari backend VM.
+- Upload sintetis melalui Vercel external rewrite: kompresi Guest PPTX 20 MB selesai (HTTP 200, hasil terbuka); request 30, 60 dan 100 MiB mencapai backend (401 tanpa login). Request 103 MiB ditolak 413 oleh Caddy secara langsung, tetapi Vercel menampilkannya sebagai 502 `ROUTER_EXTERNAL_TARGET_CONNECTION_ERROR`; validasi frontend mencegah kasus ini pada alur normal.
+- Belum diverifikasi: kompresi PPTX User 100 MB sampai selesai dengan akun login, beban/konkurensi pada VM, dan domain `smartdoc.iyaddhh.tech` sebelum CNAME aktif.
+- Keterbatasan aktif: registrasi/reset password memerlukan transport email production (Brevo belum dikonfigurasi; transport `local` ditolak di luar development), login Google dibatasi development/loopback, dan rate limit berbasis IP melihat alamat proxy (Caddy/Vercel) sehingga belum membedakan pengguna di belakang proxy.
 
 ## Konfigurasi pemrosesan
 
