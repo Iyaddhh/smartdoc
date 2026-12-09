@@ -1,0 +1,25 @@
+# Override opsional untuk VPS 2 vCPU / 2 GB; frontend utama di Vercel.
+services:
+  backend:
+    environment:
+      EXECUTION_SLOTS: "1"
+      MAX_ACTIVE_JOBS_PER_USER: "1"
+      MAX_ACTIVE_JOBS_GLOBAL: "3"
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 1G
+  db:
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 256M
+  frontend:
+    profiles: [local-frontend]
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 256M
