@@ -1,29 +1,34 @@
 "use client";
 
-import PageHeading from "@/components/ui/PageHeading";
-import ToolStorage from "@/components/ToolStorage";
+import { useToolProcess } from "@/hooks/useToolProcess";
+
+import { ToolHeader, ToolPage, ToolResultHeader, ToolStack } from "@/components/tools/ToolLayout";
+import styles from "@/components/tools/tools.module.css";
+
+import ToolResultAvailability from "@/components/ToolResultAvailability";
 
 import DownloadLink from "@/components/DownloadLink";
 
-import { useState } from "react";
-import Link from "next/link";
+import FeatureGuideModal, { GuideButton } from "@/components/FeatureGuideModal";
 import FileUpload from "@/components/FileUpload";
 import ProcessingModal from "@/components/ProcessingModal";
-import FeatureGuideModal, { GuideButton } from "@/components/FeatureGuideModal";
-import { useJobPolling } from "@/hooks/useJobPolling";
-import { watermarkDocument, getDownloadUrl, JobStatus } from "@/lib/api";
-import { showToast } from "@/components/Toast";
-import {
-  ShieldCheck,
-  Download,
-  RotateCcw,
-  CheckCircle2,
+import ProcessRecovery from "@/components/ProcessRecovery";
+import { getDownloadUrl, watermarkDocument } from "@/lib/api";
+import { Info, Loader2,
   AlertCircle,
-  Lock,
+  Download,
   Eye,
   EyeOff,
+  Lock,
+  RotateCcw,
+  ShieldCheck,
   Type,
 } from "lucide-react";
+import Link from "next/link";
+import { use, useState } from "react";
+import SourceResultCard, { useSourceResult } from "@/components/tools/SourceResultCard";
+import WatermarkPresets from "@/components/tools/watermark/WatermarkPresets";
+import { readSourceParam } from "@/lib/result-chain";
 
 const PRESET_TEXTS = ["RAHASIA", "CONFIDENTIAL", "DRAFT", "SALINAN RESMI", "SAMPLE"];
 
@@ -34,8 +39,12 @@ const COLOR_OPTIONS = [
   { label: "Forest Green", hex: "#059669" },
 ];
 
-export default function WatermarkPage() {
-  const [saveToWorkspace, setSaveToWorkspace] = useState(false);
+export default function WatermarkPage({ searchParams }: { searchParams: Promise<{ source?: string | string[] }> }) {
+  const initialSource = readSourceParam(use(searchParams).source);
+  const [sourceId, setSourceId] = useState<string | null>(initialSource);
+  const [sourceState, retrySource] = useSourceResult(sourceId);
+  const sourceReady = Boolean(sourceId) && sourceState.status === "ready";
+  const sourceName = sourceState.status === "ready" ? sourceState.document.custom_name || undefined : undefined;
   const [file, setFile] = useState<File | null>(null);
 
   // Watermark Settings
@@ -52,87 +61,40 @@ export default function WatermarkPage() {
   const [showPassword, setShowPassword] = useState(false);
 
   // Job status
-  const [jobId, setJobId] = useState<string | null>(null);
-  const [documentId, setDocumentId] = useState<string | null>(null);
-  const [doneJob, setDoneJob] = useState<JobStatus | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isFileLoading, setIsFileLoading] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
 
-  const { job, isPolling, error: pollError, elapsedSeconds } = useJobPolling(jobId, {
-    onDone: (j) => {
-      setDoneJob(j);
-      setIsSubmitting(false);
-      showToast(
-        "success",
-        !enableWatermark && enablePassword
-          ? "Dokumen berhasil dikunci dengan kata sandi!"
-          : "Watermark & keamanan dokumen berhasil diterapkan!",
-        "Proses Selesai"
-      );
-    },
-    onFailed: (j) => {
-      setIsSubmitting(false);
-      showToast("error", j.error || "Proses watermark/keamanan gagal.", "Gagal Memproses");
-    },
+  const process = useToolProcess({
+    successMessage: () => !enableWatermark && enablePassword ? "Dokumen berhasil dikunci dengan kata sandi!" : "Watermark & keamanan dokumen berhasil diterapkan!",
   });
+  const { jobId, documentId: documentId, doneJob, loading: isSubmitting, error: submitError, setError: setSubmitError,
+    job, isPolling, pollError, elapsedSeconds, retry: retryPolling, activeJob, uncertain } = process;
 
   const isDone = doneJob?.status === "done";
 
   const handleFileSelect = (f: File) => {
     setFile(f);
-    setJobId(null);
-    setDocumentId(null);
-    setDoneJob(null);
+    process.reset();
+
     setSubmitError(null);
   };
 
   const handleProcess = async () => {
-    if (!file) {
-      showToast("warning", "Pilih berkas PDF atau Word terlebih dahulu.", "Peringatan");
-      return;
-    }
-
+    if (!sourceReady && !file) return;
     const finalWatermarkText = enableWatermark ? watermarkText.trim() : "";
     if (!finalWatermarkText && (!enablePassword || !password)) {
-      setSubmitError("Harap aktifkan teks watermark atau masukkan kata sandi penguncian.");
-      showToast("warning", "Pilih minimal watermark atau kata sandi.", "Validasi");
-      return;
+      setSubmitError("Harap aktifkan teks watermark atau masukkan kata sandi penguncian."); return;
     }
-
-    setIsSubmitting(true);
-    setSubmitError(null);
-    setDoneJob(null);
-
-    const res = await watermarkDocument({
-      saveToWorkspace,
-      file,
-      watermarkText: finalWatermarkText || undefined,
-      opacity,
-      angle,
-      fontSize,
-      colorHex,
-      password: enablePassword && password ? password : undefined,
-    });
-
-    if (!res.success || !res.data) {
-      setIsSubmitting(false);
-      const err = res.error || "Gagal memulai proses watermark/proteksi berkas";
-      setSubmitError(err);
-      showToast("error", err, "Gagal Memproses");
-      return;
-    }
-
-    setJobId(res.data.job_id);
-    setDocumentId(res.data.document_id);
+    await process.start(() => watermarkDocument({
+      file: sourceReady ? null : file, sourceResultId: sourceReady ? sourceId : null, watermarkText: finalWatermarkText || undefined,
+      opacity, angle, fontSize, colorHex, password: enablePassword && password ? password : undefined
+    }));
   };
 
   const handleReset = () => {
+    process.reset();
     setFile(null);
-    setJobId(null);
-    setDocumentId(null);
-    setDoneJob(null);
+
     setSubmitError(null);
     setPassword("");
     setEnablePassword(false);
@@ -140,49 +102,46 @@ export default function WatermarkPage() {
   };
 
   return (
-    <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "28px" }}>
+    <ToolPage>
       {/* Header */}
-      <div className="page-header" style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: "12px" }}>
-          <PageHeading title="Watermark & sandi" description="Tambahkan tanda air dan perlindungan kata sandi pada dokumen." />
-          <GuideButton onClick={() => setShowGuide(true)} />
-        </div>
-      <ToolStorage value={saveToWorkspace} onChange={setSaveToWorkspace} disabled={Boolean(jobId)} documentId={documentId} done={isDone} />
+      <ToolHeader title="Watermark & sandi" description="Tambahkan tanda air dan perlindungan kata sandi pada dokumen." actions={<GuideButton onClick={() => setShowGuide(true)} />} />
+      <ToolResultAvailability documentId={documentId} done={isDone} />
+      {uncertain && <ProcessRecovery />}
 
-
-      <div className="grid-2" style={{ alignItems: "start" }}>
+      <div className={["grid-2", styles.alignStart].join(" ")}>
         {/* Left Column: Configuration Controls */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+        <ToolStack gap={20}>
           {/* Step 1: Upload */}
-          <div className="card" style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
-            <h3 style={{ fontSize: "15px", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
+          <ToolStack className="card" gap={16}>
+            <h3 className={styles.title15}>
               1. Unggah Berkas
             </h3>
-            <FileUpload
+            {sourceId ? <SourceResultCard state={sourceState} onRetry={retrySource} onClear={() => { setSourceId(null); process.reset(); }} disabled={isSubmitting || activeJob} /> : <FileUpload
               accept=".pdf,.docx"
               maxSizeMB={50}
               onFileSelected={handleFileSelect}
               onFileClear={handleReset}
               onLoadingChange={setIsFileLoading}
-              disabled={isSubmitting || !!jobId}
-            />
-          </div>
+              disabled={isSubmitting || !!jobId || activeJob || uncertain}
+            />}
+          </ToolStack>
 
           {/* Step 2: Watermark Options */}
           <div className="card" style={{ display: "flex", flexDirection: "column", gap: "16px", opacity: isFileLoading ? 0.6 : 1 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <Type size={16} style={{ color: "var(--color-electric-blue)" }} />
-                <h3 style={{ fontSize: "15px", fontWeight: 500, color: "var(--color-midnight-ink)", margin: 0 }}>
+            <div className={styles.rowBetween}>
+              <div className={styles.row8}>
+                <Type size={16} className={styles.textBlue} />
+                <h3 className={styles.title15NoMargin}>
                   2. Pengaturan Cap Air (Watermark)
                 </h3>
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+              <div className={styles.row10}>
                 {isFileLoading && (
-                  <span style={{ fontSize: "11.5px", color: "var(--color-electric-blue)", display: "flex", alignItems: "center", gap: "4px" }}>
-                    <span className="animate-spin">⟳</span> Menyiapkan...
+                  <span className={styles.loadingHint}>
+                    <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Menyiapkan...
                   </span>
                 )}
-                <label style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", cursor: "pointer", color: "var(--color-midnight-ink)", fontWeight: 500 }}>
+                <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "var(--text-body-sm)", cursor: "pointer", color: "var(--color-midnight-ink)", fontWeight: 500 }}>
                   <input
                     type="checkbox"
                     checked={enableWatermark}
@@ -193,8 +152,8 @@ export default function WatermarkPage() {
                         setEnablePassword(true);
                       }
                     }}
-                    disabled={!!jobId || isFileLoading}
-                    style={{ width: 16, height: 16, cursor: "pointer", accentColor: "var(--color-electric-blue)" }}
+                    disabled={!!jobId || isFileLoading || activeJob || uncertain}
+                    className={styles.checkbox16}
                   />
                   <span>Gunakan Watermark</span>
                 </label>
@@ -204,54 +163,52 @@ export default function WatermarkPage() {
             {!enableWatermark ? (
               <div
                 style={{
-                  padding: "12px 14px",
+                  padding: "12px 16px",
                   background: "var(--color-canvas-white)",
                   border: "1px dashed var(--color-ash)",
                   borderRadius: "var(--radius-cards)",
-                  fontSize: "12.5px",
+                  fontSize: "var(--text-body-sm)",
                   color: "var(--color-graphite)",
                   display: "flex",
                   alignItems: "center",
                   gap: "8px",
                 }}
               >
-                <span>ℹ️</span>
+                <Info size={14} aria-hidden="true" className={styles.noShrink} />
                 <span>Cap air dinonaktifkan. Berkas akan diproses murni tanpa teks watermark.</span>
               </div>
             ) : (
               <>
+                <WatermarkPresets
+                  current={{ text: watermarkText, opacity, angle, colorHex }}
+                  disabled={!!jobId || isFileLoading || activeJob || uncertain}
+                  onApply={(settings) => { setWatermarkText(settings.text); setOpacity(settings.opacity); setAngle(settings.angle); setColorHex(settings.color_hex); }}
+                />
                 {/* Watermark Text Input */}
                 <div>
-                  <label style={{ fontSize: "12px", fontWeight: 500, display: "block", marginBottom: "4px", color: "var(--color-midnight-ink)" }}>
+                  <label htmlFor="watermark-text" className={styles.fieldLabel}>
                     Teks Watermark:
                   </label>
                   <input
-                    className="input"
+                    id="watermark-text"
+                    className="input input--compact"
                     value={watermarkText}
                     maxLength={200}
                     onChange={(e) => setWatermarkText(e.target.value)}
-                    disabled={!!jobId || isFileLoading}
+                    disabled={!!jobId || isFileLoading || activeJob || uncertain}
                     placeholder="cth: CONFIDENTIAL / RAHASIA"
-                    style={{ fontSize: "13px" }}
+
                   />
                   {/* Presets */}
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", marginTop: "8px" }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "8px" }}>
                     {PRESET_TEXTS.map((t) => (
                       <button
                         key={t}
+                        aria-pressed={watermarkText === t}
                         type="button"
                         onClick={() => !jobId && !isFileLoading && setWatermarkText(t)}
-                        disabled={!!jobId || isFileLoading}
-                        style={{
-                          fontSize: "11px",
-                          padding: "2px 8px",
-                          borderRadius: "var(--radius-tags)",
-                          background: watermarkText === t ? "var(--color-midnight-ink)" : "var(--color-canvas-white)",
-                          color: watermarkText === t ? "var(--color-canvas-white)" : "var(--color-graphite)",
-                          border: "1px solid var(--color-ash)",
-                          cursor: (jobId || isFileLoading) ? "default" : "pointer",
-                          transition: "var(--transition-fast)",
-                        }}
+                        disabled={!!jobId || isFileLoading || activeJob || uncertain}
+                        className={styles.presetChip}
                       >
                         {t}
                       </button>
@@ -262,33 +219,34 @@ export default function WatermarkPage() {
                 {/* Opacity Slider */}
                 <div>
                   <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                    <label style={{ fontSize: "12px", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
+                    <label htmlFor="watermark-opacity" className={styles.label12}>
                       Transparansi (Opasitas):
                     </label>
-                    <span style={{ fontSize: "12px", fontWeight: 500, color: "var(--color-electric-blue)" }}>
+                    <span style={{ fontSize: "var(--text-body-sm)", fontWeight: 500, color: "var(--color-electric-blue)" }}>
                       {Math.round(opacity * 100)}%
                     </span>
                   </div>
                   <input
+                    id="watermark-opacity"
                     type="range"
                     min={0.1}
                     max={0.8}
                     step={0.05}
                     value={opacity}
                     onChange={(e) => setOpacity(parseFloat(e.target.value))}
-                    disabled={!!jobId || isFileLoading}
+                    disabled={!!jobId || isFileLoading || activeJob || uncertain}
                     style={{ width: "100%", accentColor: "var(--color-electric-blue)" }}
                   />
                 </div>
 
                 {/* Angle & Color Selection */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
+                <div className="watermark-options" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(180px, 100%), 1fr))", gap: "12px" }}>
                   {/* Angle */}
                   <div>
-                    <label style={{ fontSize: "12px", fontWeight: 500, display: "block", marginBottom: "4px", color: "var(--color-midnight-ink)" }}>
+                    <span id="watermark-angle-label" className={styles.fieldLabel}>
                       Sudut Rotasi:
-                    </label>
-                    <div style={{ display: "flex", gap: "6px" }}>
+                    </span>
+                    <div role="group" aria-labelledby="watermark-angle-label" className={styles.actions6}>
                       {[
                         { label: "45°", val: 45 },
                         { label: "0°", val: 0 },
@@ -296,13 +254,14 @@ export default function WatermarkPage() {
                       ].map((item) => (
                         <button
                           key={item.val}
+                          aria-pressed={angle === item.val}
                           type="button"
                           onClick={() => !jobId && !isFileLoading && setAngle(item.val)}
-                          disabled={!!jobId || isFileLoading}
+                          disabled={!!jobId || isFileLoading || activeJob || uncertain}
                           style={{
                             flex: 1,
                             padding: "4px 8px",
-                            fontSize: "12px",
+                            fontSize: "var(--text-body-sm)",
                             fontWeight: 500,
                             borderRadius: "var(--radius-inputs)",
                             background: angle === item.val ? "var(--color-midnight-ink)" : "var(--color-canvas-white)",
@@ -319,23 +278,25 @@ export default function WatermarkPage() {
 
                   {/* Color Selection */}
                   <div>
-                    <label style={{ fontSize: "12px", fontWeight: 500, display: "block", marginBottom: "4px", color: "var(--color-midnight-ink)" }}>
+                    <span id="watermark-color-label" className={styles.fieldLabel}>
                       Warna Cap:
-                    </label>
-                    <div style={{ display: "flex", gap: "8px", alignItems: "center", height: "30px" }}>
+                    </span>
+                    <div role="group" aria-labelledby="watermark-color-label" style={{ display: "flex", gap: "8px", alignItems: "center", minHeight: "30px", flexWrap: "wrap" }}>
                       {COLOR_OPTIONS.map((c) => (
                         <button
                           key={c.hex}
+                          aria-label={`Warna cap ${c.label}`}
+                          aria-pressed={colorHex === c.hex}
                           type="button"
                           onClick={() => !jobId && !isFileLoading && setColorHex(c.hex)}
-                          disabled={!!jobId || isFileLoading}
+                          disabled={!!jobId || isFileLoading || activeJob || uncertain}
                           title={c.label}
                           style={{
                             width: 22,
                             height: 22,
                             borderRadius: "50%",
                             background: c.hex,
-                            border: colorHex === c.hex ? "2px solid var(--color-midnight-ink)" : "1px solid rgba(0,0,0,0.15)",
+                            border: colorHex === c.hex ? "2px solid var(--color-midnight-ink)" : "1px solid color-mix(in srgb, var(--color-primary-action-fill) 15%, transparent)",
                             transform: colorHex === c.hex ? "scale(1.15)" : "scale(1)",
                             cursor: (jobId || isFileLoading) ? "default" : "pointer",
                             transition: "var(--transition-fast)",
@@ -350,41 +311,47 @@ export default function WatermarkPage() {
           </div>
 
           {/* Step 3: Password Security */}
-          <div className="card" style={{ display: "flex", flexDirection: "column", gap: "14px", opacity: isFileLoading ? 0.6 : 1 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <Lock size={16} style={{ color: "var(--clr-success)" }} />
-                <h3 style={{ fontSize: "15px", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
+          <div className="card" style={{ display: "flex", flexDirection: "column", gap: "16px", opacity: isFileLoading ? 0.6 : 1 }}>
+            <div className={styles.rowBetween}>
+              <div className={styles.row8}>
+                <Lock size={16} className={styles.textSuccess} />
+                <h3 className={styles.title15}>
                   3. Proteksi Kata Sandi (Opsional)
                 </h3>
               </div>
               <input
                 type="checkbox"
+                aria-label="Proteksi kata sandi (opsional)"
                 checked={enablePassword}
                 onChange={(e) => setEnablePassword(e.target.checked)}
-                disabled={!!jobId || isFileLoading}
-                style={{ width: 16, height: 16, cursor: "pointer", accentColor: "var(--color-electric-blue)" }}
+                disabled={!!jobId || isFileLoading || activeJob || uncertain}
+                className={styles.checkbox16}
               />
             </div>
 
             {enablePassword && (
-              <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-                <label style={{ fontSize: "12px", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
+              <ToolStack className="animate-fade-in" gap={6}>
+                <label htmlFor="watermark-password" className={styles.label12}>
                   Kata Sandi Pembuka PDF:
                 </label>
                 <div style={{ position: "relative" }}>
                   <input
+                    id="watermark-password"
                     type={showPassword ? "text" : "password"}
-                    className="input"
+                    className="input input--compact"
                     value={password}
                     maxLength={128}
                     onChange={(e) => setPassword(e.target.value)}
-                    disabled={!!jobId || isFileLoading}
+                    disabled={!!jobId || isFileLoading || activeJob || uncertain}
                     placeholder="Masukkan password kuat..."
-                    style={{ fontSize: "13px", paddingRight: "36px" }}
+                    style={{ paddingRight: "56px" }}
                   />
                   <button
                     type="button"
+                    className="watermark-password-toggle"
+                    aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+                    aria-pressed={showPassword}
+                    disabled={!!jobId || isFileLoading || activeJob || uncertain}
                     onClick={() => setShowPassword(!showPassword)}
                     style={{
                       position: "absolute",
@@ -398,16 +365,16 @@ export default function WatermarkPage() {
                     {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
                   </button>
                 </div>
-                <span style={{ fontSize: "11px", color: "var(--color-graphite)" }}>
+                <span className={styles.captionMuted}>
                   Dokumen akan dienkripsi dengan standar AES-128 bit.
                 </span>
-              </div>
+              </ToolStack>
             )}
           </div>
 
           {submitError && (
             <div className="alert alert-error animate-fade-in">
-              <AlertCircle size={15} style={{ flexShrink: 0 }} />
+              <AlertCircle size={15} className={styles.noShrink} />
               <span>{submitError}</span>
             </div>
           )}
@@ -415,18 +382,17 @@ export default function WatermarkPage() {
           {/* Action Button */}
           {!jobId && (
             <button
-              className="btn btn-primary btn-lg"
+              className={["btn btn-primary btn-lg", styles.fullWidth].join(" ")}
               onClick={handleProcess}
-              disabled={isSubmitting || !file || isFileLoading}
-              style={{ width: "100%" }}
+              disabled={isSubmitting || (!file && !sourceReady) || isFileLoading || activeJob || uncertain}
             >
               {isFileLoading ? (
                 <>
-                  <span className="animate-spin">⟳</span> Menyiapkan Berkas...
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Menyiapkan Berkas...
                 </>
               ) : isSubmitting ? (
                 <>
-                  <span className="animate-spin">⟳</span> Memproses Dokumen...
+                  <Loader2 size={14} className="animate-spin" aria-hidden="true" /> Memproses Dokumen...
                 </>
               ) : !enableWatermark && enablePassword ? (
                 <>
@@ -443,53 +409,37 @@ export default function WatermarkPage() {
               )}
             </button>
           )}
-        </div>
+        </ToolStack>
 
         {/* Right Column: Interactive Real-time Watermark Preview */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+        <ToolStack gap={20}>
           {isDone && documentId ? (
             <div className="result-panel animate-fade-in">
-              <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-                <div className="stat-icon green" style={{ width: 44, height: 44, borderRadius: "50%" }}>
-                  <CheckCircle2 size={22} style={{ color: "var(--clr-success)" }} />
-                </div>
-                <div>
-                  <h3 style={{ fontSize: "16px", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
-                    Dokumen Berhasil Diamankan!
-                  </h3>
-                  <p style={{ fontSize: "13px", color: "var(--color-graphite)" }}>
-                    {enablePassword && !enableWatermark
-                      ? "Enkripsi kata sandi (tanpa watermark) telah berhasil diterapkan."
-                      : enablePassword && enableWatermark
-                      ? "Watermark dan enkripsi kata sandi telah diterapkan."
-                      : "Cap air visual telah disematkan ke seluruh halaman dokumen."}
-                  </p>
-                </div>
-              </div>
+              <ToolResultHeader title="Dokumen Berhasil Diamankan!" description={<>{enablePassword && !enableWatermark
+                ? "Enkripsi kata sandi (tanpa watermark) telah berhasil diterapkan."
+                : enablePassword && enableWatermark
+                  ? "Watermark dan enkripsi kata sandi telah diterapkan."
+                  : "Cap air visual telah disematkan ke seluruh halaman dokumen."}</>} />
 
-              <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginTop: "4px" }}>
-                <DownloadLink href={getDownloadUrl(documentId)} download style={{ flex: "1 1 auto" }}>
-                  <button className="btn btn-primary btn-lg" style={{ width: "100%" }}>
-                    <Download size={16} /> Unduh Berkas Terproteksi
-                  </button>
-                </DownloadLink>
-                <button className="btn btn-secondary btn-lg" onClick={handleReset} style={{ flex: "1 1 auto" }}>
+              <div className={styles.resultActions}>
+                <DownloadLink href={getDownloadUrl(documentId)} download className={["btn btn-primary btn-lg", styles.grow].join(" ")}><Download size={16} /> Unduh Berkas Terproteksi</DownloadLink>
+                <button className={["btn btn-secondary btn-lg", styles.grow].join(" ")} onClick={handleReset}>
                   <RotateCcw size={15} /> Proses Dokumen Lain
                 </button>
               </div>
             </div>
           ) : (
             /* Live Interactive Canvas Mock Preview */
-            <div className="card" style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                  <Eye size={16} style={{ color: "var(--color-electric-blue)" }} />
-                  <h3 style={{ fontSize: "15px", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
+            <ToolStack className="card" gap={14}>
+              <div className={styles.rowBetween}>
+                <div className={styles.row8}>
+                  <Eye size={16} className={styles.textBlue} />
+                  <h3 className={styles.title15}>
                     Pratinjau Langsung (Live Visual Preview)
                   </h3>
                 </div>
                 {enablePassword && (
-                  <span className="badge badge-done" style={{ fontSize: "11px", gap: "4px" }}>
+                  <span className="badge badge-done" style={{ fontSize: "var(--text-caption)", gap: "4px" }}>
                     <Lock size={11} /> Terkunci Password
                   </span>
                 )}
@@ -514,16 +464,16 @@ export default function WatermarkPage() {
               >
                 {/* Simulated Document Lines */}
                 <div style={{ width: "40%", height: "10px", background: "var(--color-smoke)", borderRadius: "var(--radius-cardssmall)", marginBottom: "16px" }} />
-                <div style={{ width: "100%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "3px", marginBottom: "8px" }} />
-                <div style={{ width: "92%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "3px", marginBottom: "8px" }} />
-                <div style={{ width: "96%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "3px", marginBottom: "8px" }} />
-                <div style={{ width: "75%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "3px", marginBottom: "20px" }} />
+                <div style={{ width: "100%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "var(--radius-inputs)", marginBottom: "8px" }} />
+                <div style={{ width: "92%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "var(--radius-inputs)", marginBottom: "8px" }} />
+                <div style={{ width: "96%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "var(--radius-inputs)", marginBottom: "8px" }} />
+                <div style={{ width: "75%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "var(--radius-inputs)", marginBottom: "20px" }} />
 
                 <div style={{ width: "100%", height: "60px", background: "var(--color-canvas-white)", border: "1px solid var(--color-smoke)", borderRadius: "var(--radius-cardssmall)", marginBottom: "20px" }} />
 
-                <div style={{ width: "95%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "3px", marginBottom: "8px" }} />
-                <div style={{ width: "88%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "3px", marginBottom: "8px" }} />
-                <div style={{ width: "60%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "3px" }} />
+                <div style={{ width: "95%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "var(--radius-inputs)", marginBottom: "8px" }} />
+                <div style={{ width: "88%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "var(--radius-inputs)", marginBottom: "8px" }} />
+                <div style={{ width: "60%", height: "6px", background: "var(--color-paper-mist)", borderRadius: "var(--radius-inputs)" }} />
 
                 {/* Overlaid Dynamic Watermark */}
                 {enableWatermark && watermarkText.trim() && (
@@ -556,29 +506,31 @@ export default function WatermarkPage() {
                 )}
               </div>
 
-              <div style={{ borderTop: "1px solid var(--color-ash)", paddingTop: "12px", display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12.5px" }}>
-                <span style={{ color: "var(--color-graphite)" }}>Hasil disimpan otomatis</span>
-                <Link href="/riwayat-dokumen" style={{ color: "var(--color-electric-blue)", fontWeight: 500 }}>
+              <div className={styles.footerRow}>
+                <span className={styles.textMuted}>Hasil sementara tersedia di riwayat</span>
+                <Link href="/riwayat-dokumen" className={styles.linkAccent}>
                   Lihat Riwayat Dokumen →
                 </Link>
               </div>
-            </div>
+            </ToolStack>
           )}
-        </div>
+        </ToolStack>
       </div>
       {/* Processing Modal Overlay */}
       <ProcessingModal
         isOpen={isSubmitting || isPolling || Boolean((pollError || submitError) && jobId && !isDone)}
         title="Sedang Memproses Watermark"
         subtitle="Mohon tunggu sebentar, sistem sedang menyatukan cap air dan memproteksi dokumen Anda."
-        filename={file?.name}
-        targetFormat={file?.name.split(".").pop()?.toUpperCase() || "PDF"}
-        job={job}
+        filename={sourceName ?? file?.name}
+        targetFormat={(sourceName ?? file?.name)?.split(".").pop()?.toUpperCase() || "PDF"}
+        job={jobId ? job : null}
         isPolling={isPolling}
         error={pollError || submitError}
         elapsedSeconds={elapsedSeconds}
+        jobId={jobId}
+        onRefresh={retryPolling}
         onRetry={handleProcess}
-        onClose={() => setJobId(null)}
+        onClose={() => { process.reset(); }}
       />
 
       <FeatureGuideModal
@@ -586,6 +538,6 @@ export default function WatermarkPage() {
         onClose={() => setShowGuide(false)}
         feature="watermark"
       />
-    </div>
+    </ToolPage>
   );
 }

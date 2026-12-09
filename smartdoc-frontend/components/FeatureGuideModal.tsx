@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
-import { createPortal } from "react-dom";
+import { useId } from "react";
+import Modal from "@/components/ui/Modal";
 import { useClientReady } from "@/hooks/useClientReady";
 import {
   X,
@@ -15,6 +15,7 @@ import {
   Minimize2,
   ShieldAlert,
 } from "lucide-react";
+import { uploadLimits, type UploadLimits } from "@/lib/file-validation";
 
 export type FeatureType = "converter" | "compressor" | "splitter" | "merger" | "watermark";
 
@@ -28,7 +29,7 @@ interface FeatureGuideContent {
   tips: string[];
 }
 
-const GUIDES: Record<FeatureType, FeatureGuideContent> = {
+const buildGuides = (l: UploadLimits): Record<FeatureType, FeatureGuideContent> => ({
   converter: {
     title: "Document Converter",
     badge: "Konversi Antar Format",
@@ -49,9 +50,9 @@ const GUIDES: Record<FeatureType, FeatureGuideContent> = {
       },
     ],
     limits: [
-      { label: "Dokumen Office (.docx, .xlsx, .pptx)", value: "Maksimal 35 MB" },
-      { label: "Dokumen PDF (.pdf)", value: "Maksimal 35 MB & Maks 50 Halaman" },
-      { label: "Berkas Gambar (.jpg, .jpeg, .png)", value: "Maksimal 12 MB & Maks 10000px" },
+      { label: "Dokumen Office (.docx, .xlsx, .pptx)", value: `Maksimal ${l.doc} MB` },
+      { label: "Dokumen PDF (.pdf)", value: `Maksimal ${l.doc} MB & Maks 50 Halaman` },
+      { label: "Berkas Gambar (.jpg, .jpeg, .png)", value: `Maksimal ${l.image} MB & Maks 10000px` },
       { label: "Kualitas Render Gambar", value: "Lossless PNG / JPG High Resolution (160 DPI)" },
     ],
     tips: [
@@ -79,9 +80,9 @@ const GUIDES: Record<FeatureType, FeatureGuideContent> = {
       },
     ],
     limits: [
-      { label: "PowerPoint (.pptx)", value: "Maksimal 200 MB" },
-      { label: "Word, Excel / PDF", value: "Maksimal 35 MB (PDF maks 50 halaman)" },
-      { label: "Batas Ukuran Gambar", value: "Maksimal 12 MB & Maks 10000px" },
+      { label: "PowerPoint (.pptx)", value: `Maksimal ${l.pptx} MB` },
+      { label: "Word, Excel / PDF", value: `Maksimal ${l.doc} MB (PDF maks 50 halaman)` },
+      { label: "Batas Ukuran Gambar", value: `Maksimal ${l.image} MB & Maks 10000px` },
       { label: "Smart Protection", value: "Jika file asli sudah optimal, sistem aman mengembalikan file asli tanpa merusak kualitas." },
     ],
     tips: [
@@ -110,7 +111,7 @@ const GUIDES: Record<FeatureType, FeatureGuideContent> = {
       },
     ],
     limits: [
-      { label: "Batas Ukuran Berkas", value: "Maksimal 35 MB" },
+      { label: "Batas Ukuran Berkas", value: `Maksimal ${l.doc} MB` },
       { label: "Batas Halaman", value: "Maksimal 50 Halaman per dokumen" },
       { label: "Format Rentang", value: "Angka dipisah koma atau strip (cth: 1-4, 7, 9-12)" },
     ],
@@ -131,7 +132,7 @@ const GUIDES: Record<FeatureType, FeatureGuideContent> = {
       },
       {
         title: "Unggah & Atur Posisi",
-        desc: "Unggah minimal 2 berkas. Atur urutan berkas menggunakan tombol panah naik/turun atau tentukan posisi halaman sisipan.",
+        desc: "Unggah minimal 2 berkas. Atur urutan berkas pada antrean atau tentukan posisi halaman sisipan.",
       },
       {
         title: "Beri Judul & Gabungkan",
@@ -141,7 +142,7 @@ const GUIDES: Record<FeatureType, FeatureGuideContent> = {
     limits: [
       { label: "Format yang Didukung", value: "PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), JPG, PNG" },
       { label: "Jumlah Berkas", value: "Minimal 2 berkas sekaligus" },
-      { label: "Batas Ukuran per Berkas", value: "Dokumen maks 35 MB, Gambar maks 12 MB" },
+      { label: "Batas Ukuran per Berkas", value: `Dokumen maks ${l.doc} MB, Gambar maks ${l.image} MB; total ${l.total} MB per proses` },
     ],
     tips: [
       "Anda dapat mencampur format berbeda sekaligus (misal: 1 DOCX + 2 Gambar JPG + 1 PDF) menjadi 1 PDF utuh.",
@@ -173,7 +174,7 @@ const GUIDES: Record<FeatureType, FeatureGuideContent> = {
     ],
     limits: [
       { label: "Format yang Didukung", value: "PDF (.pdf) dan Word (.docx)" },
-      { label: "Batas Ukuran Berkas", value: "Maksimal 35 MB & Maks 50 Halaman" },
+      { label: "Batas Ukuran Berkas", value: `Maksimal ${l.doc} MB & Maks 50 Halaman` },
       { label: "Standar Enkripsi", value: "AES-128 bit standard (kompatibel dengan semua pembaca PDF)" },
     ],
     tips: [
@@ -181,44 +182,36 @@ const GUIDES: Record<FeatureType, FeatureGuideContent> = {
       "Harap catat dan simpan kata sandi Anda dengan baik; dokumen terenkripsi tidak dapat dipulihkan jika kata sandi hilang.",
     ],
   },
-};
+});
 
 interface FeatureGuideModalProps {
   isOpen: boolean;
   onClose: () => void;
   feature: FeatureType;
+  /** FR-12: tools Guest menampilkan batas Guest. */
+  guest?: boolean;
 }
 
-export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureGuideModalProps) {
+export default function FeatureGuideModal({ isOpen, onClose, feature, guest = false }: FeatureGuideModalProps) {
   const mounted = useClientReady();
 
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = "";
-    };
-  }, [isOpen, onClose]);
+  const titleId = useId();
+  const descriptionId = useId();
 
   if (!mounted || !isOpen) return null;
 
-  const content = GUIDES[feature];
+  const content = buildGuides(uploadLimits(guest))[feature];
   const IconComponent = content.icon;
 
   const modalElement = (
-    <div
+    <Modal open={isOpen} onClose={onClose}
+      aria-labelledby={titleId} aria-describedby={descriptionId}
       className="guide-modal-backdrop"
-      onClick={onClose}
       style={{
         position: "fixed",
         inset: 0,
-        backgroundColor: "rgba(10, 10, 10, 0.55)",
+        backgroundColor: "var(--color-backdrop)",
         backdropFilter: "blur(6px)",
         WebkitBackdropFilter: "blur(6px)",
         display: "flex",
@@ -238,7 +231,9 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
           borderRadius: "var(--radius-cards)",
           width: "100%",
           maxWidth: "640px",
-          maxHeight: "88vh",
+          padding: 0,
+          minWidth: 0,
+          maxHeight: "min(88dvh, calc(100dvh - 32px))",
           display: "flex",
           flexDirection: "column",
           boxShadow: "none",
@@ -249,7 +244,8 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
         {/* Modal Header */}
         <div
           style={{
-            padding: "20px 24px",
+            padding: "var(--guide-header-padding, 20px 24px)",
+            flexShrink: 0,
             borderBottom: "1px solid var(--color-ash)",
             display: "flex",
             alignItems: "flex-start",
@@ -257,7 +253,7 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
             background: "var(--color-canvas-white)",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0, flex: 1 }}>
             <div
               style={{
                 width: "42px",
@@ -273,17 +269,17 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
             >
               <IconComponent size={22} />
             </div>
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <h3 style={{ fontSize: "17px", fontWeight: 500, color: "var(--color-midnight-ink)", margin: 0 }}>
+            <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                <h3 id={titleId} style={{ fontSize: "var(--text-body-lg)", fontWeight: 500, color: "var(--color-midnight-ink)", margin: 0 }}>
                   {content.title}
                 </h3>
                 <span
                   style={{
-                    fontSize: "11px",
+                    fontSize: "var(--text-caption)",
                     fontWeight: 500,
                     padding: "2px 8px",
-                    borderRadius: "9999px",
+                    borderRadius: "var(--radius-full)",
                     background: "var(--clr-info-bg)",
                     color: "var(--clr-info)",
                     border: "1px solid var(--clr-info-border)",
@@ -292,7 +288,7 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
                   {content.badge}
                 </span>
               </div>
-              <p style={{ fontSize: "12.5px", color: "var(--color-graphite)", marginTop: "3px", margin: 0 }}>
+              <p id={descriptionId} style={{ fontSize: "var(--text-body-sm)", color: "var(--color-graphite)", marginTop: "3px", margin: 0 }}>
                 {content.tagline}
               </p>
             </div>
@@ -301,12 +297,16 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
           <button
             onClick={onClose}
             aria-label="Tutup Panduan"
+            data-modal-autofocus
             style={{
+              flexShrink: 0,
+              minWidth: 44,
+              minHeight: 44,
               background: "transparent",
               border: "none",
               color: "var(--color-graphite)",
               cursor: "pointer",
-              padding: "6px",
+              padding: "8px",
               borderRadius: "var(--radius-cardssmall)",
               display: "flex",
               alignItems: "center",
@@ -329,7 +329,8 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
         {/* Modal Scrollable Body */}
         <div
           style={{
-            padding: "24px",
+            padding: "var(--guide-body-padding, 24px)",
+            minHeight: 0,
             overflowY: "auto",
             display: "flex",
             flexDirection: "column",
@@ -340,12 +341,12 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
               <BookOpen size={16} color="var(--color-electric-blue)" />
-              <h4 style={{ fontSize: "14px", fontWeight: 500, color: "var(--color-midnight-ink)", margin: 0 }}>
+              <h4 style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--color-midnight-ink)", margin: 0 }}>
                 Cara Penggunaan
               </h4>
             </div>
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
               {content.steps.map((step, idx) => (
                 <div
                   key={idx}
@@ -354,7 +355,7 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
                     alignItems: "flex-start",
                     gap: "12px",
                     background: "var(--color-canvas-white)",
-                    padding: "12px 14px",
+                    padding: "12px 16px",
                     borderRadius: "var(--radius-cardssmall)",
                     border: "1px solid var(--color-ash)",
                   }}
@@ -366,7 +367,7 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
                       borderRadius: "50%",
                       background: "var(--color-midnight-ink)",
                       color: "var(--color-canvas-white)",
-                      fontSize: "11px",
+                      fontSize: "var(--text-caption)",
                       fontWeight: 500,
                       display: "flex",
                       alignItems: "center",
@@ -378,10 +379,10 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
                     {idx + 1}
                   </div>
                   <div>
-                    <h5 style={{ fontSize: "13px", fontWeight: 500, color: "var(--color-midnight-ink)", margin: 0 }}>
+                    <h5 style={{ fontSize: "var(--text-body-sm)", fontWeight: 500, color: "var(--color-midnight-ink)", margin: 0 }}>
                       {step.title}
                     </h5>
-                    <p style={{ fontSize: "12px", color: "var(--color-graphite)", marginTop: "2px", margin: 0, lineHeight: 1.45 }}>
+                    <p style={{ fontSize: "var(--text-body-sm)", color: "var(--color-graphite)", marginTop: "2px", margin: 0, lineHeight: 1.45 }}>
                       {step.desc}
                     </p>
                   </div>
@@ -393,8 +394,8 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
           {/* Section 2: Batasan & Aturan Sistem */}
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "12px" }}>
-              <AlertTriangle size={16} color="#d97706" />
-              <h4 style={{ fontSize: "14px", fontWeight: 500, color: "var(--color-midnight-ink)", margin: 0 }}>
+              <AlertTriangle size={16} color="var(--clr-warning)" />
+              <h4 style={{ fontSize: "var(--text-body)", fontWeight: 500, color: "var(--color-midnight-ink)", margin: 0 }}>
                 Batasan & Kapasitas Berkas
               </h4>
             </div>
@@ -402,25 +403,25 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
             <div
               style={{
                 display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
-                gap: "10px",
+                gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))",
+                gap: "12px",
               }}
             >
               {content.limits.map((limit, idx) => (
                 <div
                   key={idx}
                   style={{
-                    padding: "12px 14px",
+                    padding: "12px 16px",
                     borderRadius: "var(--radius-cardssmall)",
                     border: "1px solid var(--color-ash)",
                     background: "var(--color-canvas-white)",
                     boxShadow: "none",
                   }}
                 >
-                  <span style={{ fontSize: "11.5px", color: "var(--color-graphite)", fontWeight: 500, display: "block" }}>
+                  <span style={{ fontSize: "var(--text-caption)", color: "var(--color-graphite)", fontWeight: 500, display: "block" }}>
                     {limit.label}
                   </span>
-                  <span style={{ fontSize: "13px", color: "var(--color-midnight-ink)", fontWeight: 500, marginTop: "2px", display: "block" }}>
+                  <span style={{ fontSize: "var(--text-body-sm)", color: "var(--color-midnight-ink)", fontWeight: 500, marginTop: "2px", display: "block" }}>
                     {limit.value}
                   </span>
                 </div>
@@ -435,7 +436,7 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
                 background: "var(--clr-info-bg)",
                 border: "1px solid var(--clr-info-border)",
                 borderRadius: "var(--radius-cardssmall)",
-                padding: "14px 16px",
+                padding: "16px 16px",
                 display: "flex",
                 flexDirection: "column",
                 gap: "8px",
@@ -443,13 +444,13 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
             >
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                 <Lightbulb size={16} color="var(--clr-info)" />
-                <span style={{ fontSize: "13px", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
+                <span style={{ fontSize: "var(--text-body-sm)", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
                   Tips & Rekomendasi
                 </span>
               </div>
               <ul style={{ margin: 0, paddingLeft: "20px", display: "flex", flexDirection: "column", gap: "4px" }}>
                 {content.tips.map((tip, idx) => (
-                  <li key={idx} style={{ fontSize: "12px", color: "var(--color-graphite)", lineHeight: 1.5 }}>
+                  <li key={idx} style={{ fontSize: "var(--text-body-sm)", color: "var(--color-graphite)", lineHeight: 1.5 }}>
                     {tip}
                   </li>
                 ))}
@@ -461,7 +462,8 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
         {/* Modal Footer */}
         <div
           style={{
-            padding: "14px 24px",
+            padding: "var(--guide-footer-padding, 16px 24px)",
+            flexShrink: 0,
             borderTop: "1px solid var(--color-ash)",
             background: "var(--color-canvas-white)",
             display: "flex",
@@ -474,7 +476,7 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
             className="btn btn-primary"
             style={{
               padding: "8px 20px",
-              fontSize: "13px",
+              fontSize: "var(--text-body-sm)",
               fontWeight: 500,
               borderRadius: "var(--radius-cardssmall)",
             }}
@@ -483,10 +485,10 @@ export default function FeatureGuideModal({ isOpen, onClose, feature }: FeatureG
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 
-  return createPortal(modalElement, document.body);
+  return modalElement;
 }
 
 export function GuideButton({ onClick, label = "Panduan & Batasan" }: { onClick: () => void; label?: string }) {
@@ -498,9 +500,9 @@ export function GuideButton({ onClick, label = "Panduan & Batasan" }: { onClick:
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: "6px",
-        padding: "6px 14px",
-        fontSize: "12.5px",
+        gap: "8px",
+        padding: "8px 16px",
+        fontSize: "var(--text-body-sm)",
         fontWeight: 500,
         color: "var(--color-graphite)",
         background: "var(--color-canvas-white)",

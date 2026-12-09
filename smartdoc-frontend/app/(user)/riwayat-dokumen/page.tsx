@@ -1,50 +1,46 @@
 "use client";
 
-import PageHeading from "@/components/ui/PageHeading";
+import HistoryBatchActions from "@/components/tools/history/HistoryBatchActions";
 
-import { formatBytes } from "@/lib/format";
+import HistorySummary from "@/components/tools/history/HistorySummary";
+import HistoryQuota, { type HistoryQuotaValue } from "@/components/tools/history/HistoryQuota";
 
-import DownloadLink from "@/components/DownloadLink";
+import HistoryTable from "@/components/tools/history/HistoryTable";
 
-import { useState, useEffect, useCallback } from "react";
-import {
-  listDocuments,
-  deleteDocument,
-  renameDocument,
-  batchDeleteDocuments,
-  batchDownloadDocuments,
-  getDownloadUrl,
-  DocumentItem,
-} from "@/lib/api";
-import { showToast } from "@/components/Toast";
-import { isCompletedResponse, mutationFailure } from "@/lib/success-feedback";
+import { ToolHeader, ToolPage, ToolStack } from "@/components/tools/ToolLayout";
+import styles from "@/components/tools/tools.module.css";
+
+
+
+
 import EmptyState from "@/components/EmptyState";
+import { showToast } from "@/components/Toast";
 import {
-  History,
-  Download,
-  Trash2,
-  Pencil,
-  Check,
-  X,
-  RefreshCw,
-  FileOutput,
-  Minimize2,
-  Scissors,
-  Combine,
-  ShieldCheck,
-  Search,
+  permanentlyDeleteDocuments,
+  batchDownloadDocuments,
+  permanentlyDeleteDocument,
+  DocumentItem,
+  listDocuments,
+  renameDocument
+} from "@/lib/api";
+import { isCompletedResponse, mutationFailure } from "@/lib/success-feedback";
+import {
   AlertCircle,
+  Combine,
+  FileOutput,
+  History,
   Layers,
-  TrendingDown,
-  CheckSquare,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
+  Minimize2,
+  RefreshCw,
+  Scissors,
+  Search,
+  ShieldCheck,
+  RotateCw,
+  ListOrdered
 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-type ActiveTab = "" | "converter" | "compressor" | "splitter" | "merger" | "watermark";
-
+type ActiveTab = "" | DocumentItem["feature"];
 
 function formatDate(iso: string): string {
   try {
@@ -64,6 +60,8 @@ const TAB_CONFIG: { id: ActiveTab; label: string; icon: React.ReactNode }[] = [
   { id: "splitter", label: "Splitter", icon: <Scissors size={14} /> },
   { id: "merger", label: "Merger", icon: <Combine size={14} /> },
   { id: "watermark", label: "Watermark", icon: <ShieldCheck size={14} /> },
+  { id: "organizer", label: "Atur halaman PDF", icon: <RotateCw size={14} /> },
+  { id: "page_numbers", label: "Nomor halaman", icon: <ListOrdered size={14} /> },
 ];
 
 export default function RiwayatDokumenPage() {
@@ -75,6 +73,8 @@ export default function RiwayatDokumenPage() {
     splitter: 0,
     merger: 0,
     watermark: 0,
+    organizer: 0,
+    page_numbers: 0,
   });
   const [activeTab, setActiveTab] = useState<ActiveTab>("");
   const [searchQuery, setSearchQuery] = useState("");
@@ -88,6 +88,10 @@ export default function RiwayatDokumenPage() {
   const [renameValue, setRenameValue] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [countsLoaded, setCountsLoaded] = useState(false);
+  const [historyQuota, setHistoryQuota] = useState<HistoryQuotaValue | null>(null);
+  const readVersion = useRef(0);
+  const deleteGuard = useRef(false);
 
   // Multi-select state
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -104,41 +108,36 @@ export default function RiwayatDokumenPage() {
   }, [searchQuery]);
 
   const fetchDocs = useCallback(async () => {
+    const version = ++readVersion.current;
     setLoading(true);
     setFetchError(null);
 
-    const [res, allRes] = await Promise.all([
-      listDocuments({
-        page,
-        limit: pageSize,
-        feature: activeTab || undefined,
-        search: debouncedSearchQuery.trim() || undefined,
-      }),
-      listDocuments({ page: 1, limit: 1000 }),
-    ]);
+    const res = await listDocuments({
+      page,
+      limit: pageSize,
+      feature: activeTab || undefined,
+      search: debouncedSearchQuery.trim() || undefined,
+    });
+    if (version !== readVersion.current) return;
 
     if (res.success && res.data) {
       setDocs(res.data.items);
       const total = res.data.total_items ?? res.data.items.length;
       setTotalItems(total);
-      setTotalPages(res.data.total_pages ?? Math.max(1, Math.ceil(total / pageSize)));
+      const lastPage=Math.max(1,res.data.total_pages ?? Math.ceil(total/pageSize));
+      setTotalPages(lastPage);
+      if(page>lastPage)setPage(lastPage);
     } else {
       const err = res.error || "Gagal memuat riwayat dokumen";
       setFetchError(err);
       showToast("error", err, "Koneksi Bermasalah");
     }
 
-    if (allRes.success && allRes.data) {
-      const allItems = allRes.data.items;
-      setAllDocsCount({
-        total: allRes.data.total_items ?? allItems.length,
-        converter: allItems.filter((d) => d.feature === "converter").length,
-        compressor: allItems.filter((d) => d.feature === "compressor").length,
-        splitter: allItems.filter((d) => d.feature === "splitter").length,
-        merger: allItems.filter((d) => d.feature === "merger").length,
-        watermark: allItems.filter((d) => d.feature === "watermark").length,
-      });
+    if (res.success && res.data?.feature_counts) {
+      setAllDocsCount(res.data.feature_counts);
+      setCountsLoaded(true);
     }
+    if (res.success && res.data?.history_quota) setHistoryQuota(res.data.history_quota);
 
     setLoading(false);
   }, [page, pageSize, activeTab, debouncedSearchQuery]);
@@ -147,6 +146,8 @@ export default function RiwayatDokumenPage() {
     // Synchronize paginated remote data when the query changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchDocs();
+    const versionRef = readVersion;
+    return () => { versionRef.current++; };
   }, [fetchDocs]);
 
   const filteredDocs = docs;
@@ -169,25 +170,6 @@ export default function RiwayatDokumenPage() {
     setPageSize(newSize);
     setPage(1);
   };
-
-  const getPageNumbers = () => {
-    const pages: (number | string)[] = [];
-    if (totalPages <= 7) {
-      for (let i = 1; i <= totalPages; i++) pages.push(i);
-    } else {
-      pages.push(1);
-      if (page > 3) pages.push("...");
-      const start = Math.max(2, page - 1);
-      const end = Math.min(totalPages - 1, page + 1);
-      for (let i = start; i <= end; i++) pages.push(i);
-      if (page < totalPages - 2) pages.push("...");
-      pages.push(totalPages);
-    }
-    return pages;
-  };
-
-  const startItem = totalItems === 0 ? 0 : (page - 1) * pageSize + 1;
-  const endItem = Math.min(page * pageSize, totalItems);
 
   const handleRenameStart = (doc: DocumentItem) => {
     setRenaming(doc.id);
@@ -212,22 +194,17 @@ export default function RiwayatDokumenPage() {
   };
 
   const handleDelete = async (docId: string, name: string) => {
-    if (!confirm(`Hapus "${name}" dari riwayat dan penyimpanan?`)) return;
-    setDeletingId(docId);
-    const res = await deleteDocument(docId);
-    setDeletingId(null);
-    if (isCompletedResponse(res)) {
-      setDocs((prev) => prev.filter((d) => d.id !== docId));
-      setSelectedIds((prev) => {
-        const next = new Set(prev);
-        next.delete(docId);
-        return next;
-      });
-      fetchDocs();
-      showToast("success", `Dokumen "${name}" berhasil dihapus.`, "Dokumen Dihapus");
-    } else {
-      showToast("error", mutationFailure(res), "Gagal Menghapus");
-    }
+    if(deleteGuard.current)return;
+    if(!confirm(`Hapus permanen "${name}" beserta berkas dan riwayat terkait? Tindakan ini tidak dapat dibatalkan.`))return;
+    deleteGuard.current=true;setDeletingId(docId);
+    try {
+      const res=await permanentlyDeleteDocument(docId);
+      if(isCompletedResponse(res)) {
+        setSelectedIds(prev=>{const next=new Set(prev);next.delete(docId);return next;});
+        if(docs.length===1&&page>1)setPage(value=>value-1);else void fetchDocs();
+        showToast("success",`Dokumen "${name}" dihapus permanen.`);
+      } else showToast("error",mutationFailure(res),"Gagal Menghapus");
+    } finally {deleteGuard.current=false;setDeletingId(null);}
   };
 
   // Multi-Select Handlers
@@ -258,29 +235,17 @@ export default function RiwayatDokumenPage() {
   };
 
   const handleBatchDelete = async () => {
-    const count = selectedIds.size;
-    if (count === 0) return;
-    if (!confirm(`Hapus ${count} dokumen terpilih dari riwayat dan penyimpanan secara permanen?`)) {
-      return;
-    }
-
-    setIsBatchDeleting(true);
-    const idArray = Array.from(selectedIds);
-    const res = await batchDeleteDocuments(idArray);
-    setIsBatchDeleting(false);
-
-    if (isCompletedResponse(res)) {
-      setDocs((prev) => prev.filter((d) => !selectedIds.has(d.id)));
-      setSelectedIds(new Set());
-      fetchDocs();
-      showToast(
-        "success",
-        `${res.data?.deleted_count ?? 0} dokumen terpilih berhasil dihapus.`,
-        "Penghapusan Massal Sukses"
-      );
-    } else {
-      showToast("error", mutationFailure(res), "Gagal Menghapus");
-    }
+    if(deleteGuard.current||selectedIds.size===0)return;
+    if(!confirm(`Hapus permanen ${selectedIds.size} dokumen terpilih beserta berkas dan riwayat terkait? Tindakan ini tidak dapat dibatalkan.`))return;
+    deleteGuard.current=true;setIsBatchDeleting(true);
+    try {
+      const res=await permanentlyDeleteDocuments(Array.from(selectedIds));
+      if(isCompletedResponse(res)) {
+        const remaining=docs.filter(doc=>!selectedIds.has(doc.id));setSelectedIds(new Set());
+        if(!remaining.length&&page>1)setPage(value=>value-1);else void fetchDocs();
+        showToast("success",`${res.data?.deleted_count??0} dokumen dihapus permanen.`);
+      } else showToast("error",mutationFailure(res),"Gagal Menghapus");
+    } finally {deleteGuard.current=false;setIsBatchDeleting(false);}
   };
 
   const handleBatchDownload = async () => {
@@ -309,131 +274,22 @@ export default function RiwayatDokumenPage() {
   };
 
   return (
-    <div className="animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
+    <ToolPage>
       {/* Header */}
-      <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "16px" }}>
-          <PageHeading title="Riwayat dokumen" description="Temukan hasil pemrosesan, unduh, atau kelola dokumen Anda." />
-          <button className="btn btn-secondary btn-sm" onClick={fetchDocs} disabled={loading}><RefreshCw size={13} className={loading ? "animate-spin" : ""} />Perbarui data</button>
-        </div>
+      <ToolHeader title="Riwayat dokumen" description="Temukan hasil pemrosesan, unduh, atau kelola dokumen Anda." align="end" actions={<button className="btn btn-secondary btn-sm" onClick={fetchDocs} disabled={loading}><RefreshCw size={13} className={loading ? "animate-spin" : ""} />Perbarui data</button>} />
 
       {/* Floating Sticky Batch Action Toolbar (When 1+ items selected) */}
       {selectedIds.size > 0 && (
-        <div
-          className="animate-fade-in"
-          style={{
-            position: "sticky",
-            top: "16px",
-            zIndex: 30,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: "12px",
-            padding: "12px 18px",
-            borderRadius: "var(--radius-cards)",
-            background: "var(--color-midnight-ink)",
-            color: "var(--color-canvas-white)",
-            boxShadow: "none",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-            <div
-              style={{
-                width: "24px",
-                height: "24px",
-                borderRadius: "50%",
-                background: "var(--color-electric-blue)",
-                color: "var(--color-canvas-white)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: "12px",
-                fontWeight: 500,
-              }}
-            >
-              {selectedIds.size}
-            </div>
-            <span style={{ fontSize: "13.5px", fontWeight: 500 }}>
-              <strong>{selectedIds.size}</strong> berkas dokumen dipilih
-            </span>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={toggleSelectAll}
-              style={{
-                background: "rgba(255, 255, 255, 0.12)",
-                color: "var(--color-canvas-white)",
-                borderColor: "rgba(255, 255, 255, 0.2)",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              {isAllSelected ? (
-                <>
-                  <X size={13} /> Batal Pilih Semua
-                </>
-              ) : (
-                <>
-                  <CheckSquare size={13} /> Pilih Semua ({filteredDocs.length})
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={handleBatchDownload}
-              disabled={isBatchDownloading}
-              style={{
-                background: "var(--color-electric-blue)",
-                borderColor: "var(--color-electric-blue)",
-                color: "var(--color-canvas-white)",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              {isBatchDownloading ? (
-                <>
-                  <span className="animate-spin">⟳</span> Mengemas ZIP...
-                </>
-              ) : (
-                <>
-                  <Download size={14} /> Unduh Terpilih ({selectedIds.size})
-                </>
-              )}
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={handleBatchDelete}
-              disabled={isBatchDeleting}
-              style={{
-                background: "var(--clr-error)",
-                borderColor: "var(--clr-error)",
-                color: "var(--color-canvas-white)",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              {isBatchDeleting ? (
-                <>
-                  <span className="animate-spin">⟳</span> Menghapus...
-                </>
-              ) : (
-                <>
-                  <Trash2 size={14} /> Hapus Terpilih ({selectedIds.size})
-                </>
-              )}
-            </button>
-          </div>
-        </div>
+        <HistoryBatchActions
+          selectedIds={selectedIds}
+          toggleSelectAll={toggleSelectAll}
+          isAllSelected={isAllSelected}
+          filteredDocs={filteredDocs}
+          handleBatchDownload={handleBatchDownload}
+          isBatchDownloading={isBatchDownloading}
+          handleBatchDelete={handleBatchDelete}
+          isBatchDeleting={isBatchDeleting}
+        />
       )}
 
       {/* Filter Tabs & Search Controls */}
@@ -449,58 +305,22 @@ export default function RiwayatDokumenPage() {
         }}
       >
         {/* Category Pill Group */}
-        <div style={{ display: "flex", gap: "6px", flexWrap: "wrap" }}>
+        <div className={styles.filterTabs} role="group" aria-label="Filter riwayat per fitur">
           {TAB_CONFIG.map((tab) => {
             const isActive = activeTab === tab.id;
-            const count =
-              tab.id === ""
-                ? allDocsCount.total
-                : tab.id === "converter"
-                ? allDocsCount.converter
-                : tab.id === "compressor"
-                ? allDocsCount.compressor
-                : tab.id === "splitter"
-                ? allDocsCount.splitter
-                : tab.id === "merger"
-                ? allDocsCount.merger
-                : tab.id === "watermark"
-                ? allDocsCount.watermark
-                : 0;
+            const count = countsLoaded ? allDocsCount[tab.id || "total"] ?? 0 : null;
 
             return (
               <button
                 key={tab.id}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => handleTabChange(tab.id)}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  padding: "6px 12px",
-                  borderRadius: "var(--radius-buttons)",
-                  fontSize: "13px",
-                  fontWeight: 500,
-                  background: isActive ? "var(--color-midnight-ink)" : "var(--color-canvas-white)",
-                  color: isActive ? "var(--color-canvas-white)" : "var(--color-graphite)",
-                  border: `1px solid ${isActive ? "var(--color-midnight-ink)" : "var(--color-ash)"}`,
-                  cursor: "pointer",
-                  transition: "var(--transition-fast)",
-                }}
+                className={styles.filterTab}
               >
                 {tab.icon}
                 <span>{tab.label}</span>
-                <span
-                  style={{
-                    fontSize: "11px",
-                    fontWeight: 500,
-                    padding: "1px 6px",
-                    borderRadius: "var(--radius-tags)",
-                    background: isActive ? "rgba(255,255,255,0.2)" : "var(--color-ash)",
-                    color: isActive ? "var(--color-canvas-white)" : "var(--color-midnight-ink)",
-                  }}
-                >
-                  {count}
-                </span>
+                {count !== null && <span className={styles.filterCount}>{count}</span>}
               </button>
             );
           })}
@@ -520,8 +340,9 @@ export default function RiwayatDokumenPage() {
             }}
           />
           <input
-            className="input"
-            style={{ paddingLeft: "32px", fontSize: "13px", height: "36px" }}
+            className="input input--compact"
+            style={{ paddingLeft: "32px", height: "36px" }}
+            aria-label="Cari nama dokumen"
             placeholder="Cari nama dokumen..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -529,135 +350,20 @@ export default function RiwayatDokumenPage() {
         </div>
       </div>
 
+      <HistoryQuota quota={historyQuota} />
+
       {/* Summary Metrics */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: "10px" }}>
-        <div
-          className="card"
-          onClick={() => handleTabChange("")}
-          style={{
-            cursor: "pointer",
-            border: "1px solid var(--color-ash)",
-            padding: "var(--card-padding)",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
-            <div className="stat-icon" style={{ width: 28, height: 28 }}>
-              <Layers size={13} />
-            </div>
-            <span style={{ fontSize: "11px", color: "var(--color-graphite)" }}>Total Arsip</span>
-          </div>
-          <p style={{ fontSize: "17px", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
-            {allDocsCount.total} <span style={{ fontSize: "11.5px", fontWeight: 400, color: "var(--color-graphite)" }}>file</span>
-          </p>
-        </div>
-
-        <div
-          className="card"
-          onClick={() => handleTabChange("converter")}
-          style={{
-            cursor: "pointer",
-            border: "1px solid var(--color-ash)",
-            padding: "var(--card-padding)",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
-            <div className="stat-icon cyan" style={{ width: 28, height: 28 }}>
-              <FileOutput size={13} />
-            </div>
-            <span style={{ fontSize: "11px", color: "var(--color-graphite)" }}>Converter</span>
-          </div>
-          <p style={{ fontSize: "17px", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
-            {allDocsCount.converter} <span style={{ fontSize: "11.5px", fontWeight: 400, color: "var(--color-graphite)" }}>file</span>
-          </p>
-        </div>
-
-        <div
-          className="card"
-          onClick={() => handleTabChange("compressor")}
-          style={{
-            cursor: "pointer",
-            border: "1px solid var(--color-ash)",
-            padding: "var(--card-padding)",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
-            <div className="stat-icon green" style={{ width: 28, height: 28 }}>
-              <Minimize2 size={13} />
-            </div>
-            <span style={{ fontSize: "11px", color: "var(--color-graphite)" }}>Compressor</span>
-          </div>
-          <p style={{ fontSize: "17px", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
-            {allDocsCount.compressor} <span style={{ fontSize: "11.5px", fontWeight: 400, color: "var(--color-graphite)" }}>file</span>
-          </p>
-        </div>
-
-        <div
-          className="card"
-          onClick={() => handleTabChange("splitter")}
-          style={{
-            cursor: "pointer",
-            border: "1px solid var(--color-ash)",
-            padding: "var(--card-padding)",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
-            <div className="stat-icon blue" style={{ width: 28, height: 28 }}>
-              <Scissors size={13} />
-            </div>
-            <span style={{ fontSize: "11px", color: "var(--color-graphite)" }}>Splitter</span>
-          </div>
-          <p style={{ fontSize: "17px", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
-            {allDocsCount.splitter} <span style={{ fontSize: "11.5px", fontWeight: 400, color: "var(--color-graphite)" }}>file</span>
-          </p>
-        </div>
-
-        <div
-          className="card"
-          onClick={() => handleTabChange("merger")}
-          style={{
-            cursor: "pointer",
-            border: "1px solid var(--color-ash)",
-            padding: "var(--card-padding)",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
-            <div className="stat-icon cyan" style={{ width: 28, height: 28 }}>
-              <Combine size={13} />
-            </div>
-            <span style={{ fontSize: "11px", color: "var(--color-graphite)" }}>Merger</span>
-          </div>
-          <p style={{ fontSize: "17px", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
-            {allDocsCount.merger} <span style={{ fontSize: "11.5px", fontWeight: 400, color: "var(--color-graphite)" }}>file</span>
-          </p>
-        </div>
-
-        <div
-          className="card"
-          onClick={() => handleTabChange("watermark")}
-          style={{
-            cursor: "pointer",
-            border: "1px solid var(--color-ash)",
-            padding: "var(--card-padding)",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
-            <div className="stat-icon green" style={{ width: 28, height: 28 }}>
-              <ShieldCheck size={13} />
-            </div>
-            <span style={{ fontSize: "11px", color: "var(--color-graphite)" }}>Watermark</span>
-          </div>
-          <p style={{ fontSize: "17px", fontWeight: 500, color: "var(--color-midnight-ink)" }}>
-            {allDocsCount.watermark} <span style={{ fontSize: "11.5px", fontWeight: 400, color: "var(--color-graphite)" }}>file</span>
-          </p>
-        </div>
-
-      </div>
+      <HistorySummary
+        handleTabChange={handleTabChange}
+        allDocsCount={allDocsCount}
+        countsLoaded={countsLoaded}
+      />
 
       {/* Error state banner */}
       {fetchError && (
         <div className="alert alert-error animate-fade-in" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "8px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <AlertCircle size={16} style={{ flexShrink: 0 }} />
+          <div className={styles.row8}>
+            <AlertCircle size={16} className={styles.noShrink} />
             <span>{fetchError}</span>
           </div>
           <button className="btn btn-secondary btn-sm" onClick={fetchDocs} style={{ background: "var(--color-canvas-white)" }}>
@@ -668,43 +374,43 @@ export default function RiwayatDokumenPage() {
 
       {/* Loading Skeleton */}
       {loading ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+        <ToolStack gap={8}>
           {[...Array(5)].map((_, i) => (
             <div key={i} className="skeleton" style={{ height: 56, borderRadius: "var(--radius-cards)" }} />
           ))}
-        </div>
+        </ToolStack>
       ) : filteredDocs.length === 0 ? (
         /* Empty State */
         <EmptyState
           icon={
             activeTab === "converter" ? (
-              <FileOutput size={36} style={{ color: "var(--color-electric-blue)" }} />
+              <FileOutput size={36} className={styles.textBlue} />
             ) : activeTab === "compressor" ? (
-              <Minimize2 size={36} style={{ color: "var(--clr-success)" }} />
+              <Minimize2 size={36} className={styles.textSuccess} />
             ) : activeTab === "splitter" ? (
-              <Scissors size={36} style={{ color: "var(--color-electric-blue)" }} />
+              <Scissors size={36} className={styles.textBlue} />
             ) : activeTab === "merger" ? (
-              <Combine size={36} style={{ color: "var(--color-electric-blue)" }} />
+              <Combine size={36} className={styles.textBlue} />
             ) : activeTab === "watermark" ? (
-              <ShieldCheck size={36} style={{ color: "var(--clr-success)" }} />
+              <ShieldCheck size={36} className={styles.textSuccess} />
             ) : (
-              <History size={36} style={{ color: "var(--color-graphite)" }} />
+              <History size={36} className={styles.textMuted} />
             )
           }
           title={
             searchQuery
               ? `Tidak ada dokumen yang cocok dengan "${searchQuery}"`
               : activeTab === "converter"
-              ? "Belum ada riwayat konversi dokumen"
-              : activeTab === "compressor"
-              ? "Belum ada riwayat kompresi dokumen"
-              : activeTab === "splitter"
-              ? "Belum ada riwayat pemisahan dokumen"
-              : activeTab === "merger"
-              ? "Belum ada riwayat penggabungan dokumen"
-              : activeTab === "watermark"
-              ? "Belum ada riwayat watermark/keamanan dokumen"
-              : "Belum ada riwayat pemrosesan dokumen"
+                ? "Belum ada riwayat konversi dokumen"
+                : activeTab === "compressor"
+                  ? "Belum ada riwayat kompresi dokumen"
+                  : activeTab === "splitter"
+                    ? "Belum ada riwayat pemisahan dokumen"
+                    : activeTab === "merger"
+                      ? "Belum ada riwayat penggabungan dokumen"
+                      : activeTab === "watermark"
+                        ? "Belum ada riwayat watermark/keamanan dokumen"
+                        : "Belum ada riwayat pemrosesan dokumen"
           }
           description={
             searchQuery
@@ -715,374 +421,62 @@ export default function RiwayatDokumenPage() {
             searchQuery
               ? "Hapus Pencarian"
               : activeTab === "converter"
-              ? "Buka Converter"
-              : activeTab === "compressor"
-              ? "Buka Compressor"
-              : activeTab === "splitter"
-              ? "Buka Splitter"
-              : activeTab === "merger"
-              ? "Buka Merger"
-              : activeTab === "watermark"
-              ? "Buka Watermark"
-              : "Mulai Konversi"
+                ? "Buka Converter"
+                : activeTab === "compressor"
+                  ? "Buka Compressor"
+                  : activeTab === "splitter"
+                    ? "Buka Splitter"
+                    : activeTab === "merger"
+                      ? "Buka Merger"
+                      : activeTab === "watermark"
+                        ? "Buka Watermark"
+                        : "Mulai Konversi"
           }
           actionHref={
             searchQuery
               ? undefined
               : activeTab === "converter"
-              ? "/converter"
-              : activeTab === "compressor"
-              ? "/compressor"
-              : activeTab === "splitter"
-              ? "/splitter"
-              : activeTab === "merger"
-              ? "/merger"
-              : activeTab === "watermark"
-              ? "/watermark"
-              : "/converter"
+                ? "/converter"
+                : activeTab === "compressor"
+                  ? "/compressor"
+                  : activeTab === "splitter"
+                    ? "/splitter"
+                    : activeTab === "merger"
+                      ? "/merger"
+                      : activeTab === "watermark"
+                        ? "/watermark"
+                        : "/converter"
           }
           onActionClick={searchQuery ? () => setSearchQuery("") : undefined}
         />
       ) : (
         /* Data Table */
-        <div className="table-wrapper animate-fade-in">
-          <table>
-            <thead>
-              <tr>
-                <th style={{ width: "42px", textAlign: "center" }}>
-                  <input
-                    type="checkbox"
-                    checked={isAllSelected}
-                    ref={(input) => {
-                      if (input) {
-                        input.indeterminate = isSomeSelected;
-                      }
-                    }}
-                    onChange={toggleSelectAll}
-                    style={{ cursor: "pointer", width: "16px", height: "16px", accentColor: "var(--color-electric-blue)" }}
-                    title={isAllSelected ? "Batal pilih semua" : "Pilih semua dokumen pada halaman ini"}
-                  />
-                </th>
-                <th>Nama Dokumen</th>
-                {activeTab === "" && <th>Kategori</th>}
-                {activeTab === "converter" && <th>Format Output</th>}
-                {activeTab === "splitter" && <th>Tipe Hasil</th>}
-                <th>Ukuran Semula</th>
-                <th>Ukuran Hasil</th>
-                {activeTab === "compressor" && <th>Efisiensi</th>}
-                <th>Status</th>
-                <th>Waktu Proses</th>
-                <th style={{ textAlign: "right" }}>Tindakan</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredDocs.map((doc) => {
-                const isSelected = selectedIds.has(doc.id);
-                const displayName = doc.custom_name || doc.original_file || "—";
-                const isCompressor = doc.feature === "compressor";
-                const isConverter = doc.feature === "converter";
-                const isSplitter = doc.feature === "splitter";
-                const isMerger = doc.feature === "merger";
-                const isWatermark = doc.feature === "watermark";
-
-                const savings =
-                  doc.original_size && doc.output_size
-                    ? Math.round(((doc.original_size - doc.output_size) / doc.original_size) * 100)
-                    : null;
-
-                return (
-                  <tr
-                    key={doc.id}
-                    style={{
-                      background: isSelected ? "rgba(6, 182, 212, 0.07)" : undefined,
-                      transition: "background 0.15s ease",
-                    }}
-                  >
-                    {/* Checkbox Column */}
-                    <td style={{ textAlign: "center" }}>
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => toggleSelect(doc.id)}
-                        style={{ cursor: "pointer", width: "16px", height: "16px", accentColor: "var(--color-electric-blue)" }}
-                      />
-                    </td>
-
-                    {/* File Name */}
-                    <td style={{ maxWidth: "260px" }}>
-                      {renaming === doc.id ? (
-                        <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-                          <input
-                            className="input"
-                            style={{ padding: "4px 8px", fontSize: "13px" }}
-                            value={renameValue}
-                            onChange={(e) => setRenameValue(e.target.value)}
-                            onKeyDown={(e) => e.key === "Enter" && handleRenameSubmit(doc.id)}
-                            autoFocus
-                          />
-                          <button className="btn btn-primary btn-sm" onClick={() => handleRenameSubmit(doc.id)} title="Simpan">
-                            <Check size={13} />
-                          </button>
-                          <button className="btn btn-secondary btn-sm" onClick={() => setRenaming(null)} title="Batal">
-                            <X size={13} />
-                          </button>
-                        </div>
-                      ) : (
-                        <div>
-                          <span style={{ fontWeight: 500, color: "var(--color-midnight-ink)", overflow: "hidden", textOverflow: "ellipsis", display: "block", whiteSpace: "nowrap" }}>
-                            {displayName}
-                          </span>
-                          {doc.custom_name && doc.original_file && (
-                            <span style={{ fontSize: "11px", color: "var(--color-graphite)" }}>
-                              Asli: {doc.original_file}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Category Column */}
-                    {activeTab === "" && (
-                      <td>
-                        <span
-                          className={`badge ${
-                            isConverter
-                              ? "badge-processing"
-                              : isCompressor
-                              ? "badge-done"
-                              : isSplitter
-                              ? "badge-info"
-                              : isMerger
-                              ? "badge-processing"
-                              : isWatermark
-                              ? "badge-done"
-                              : "badge-neutral"
-                          }`}
-                          style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
-                        >
-                          {isConverter && <FileOutput size={12} />}
-                          {isCompressor && <Minimize2 size={12} />}
-                          {isSplitter && <Scissors size={12} />}
-                          {isMerger && <Combine size={12} />}
-                          {isWatermark && <ShieldCheck size={12} />}
-                          {isConverter
-                            ? "Converter"
-                            : isCompressor
-                            ? "Compressor"
-                            : isSplitter
-                            ? "Splitter"
-                            : isMerger
-                            ? "Merger"
-                            : isWatermark
-                            ? "Watermark"
-                            : "Dokumen"}
-                        </span>
-                      </td>
-                    )}
-
-                    {/* Converter Format Column */}
-                    {activeTab === "converter" && (
-                      <td>
-                        <span className="badge badge-neutral" style={{ fontSize: "11px" }}>
-                          {doc.output_file?.split(".").pop()?.toUpperCase() || "PDF"}
-                        </span>
-                      </td>
-                    )}
-
-                    {/* Splitter Output Type Column */}
-                    {activeTab === "splitter" && (
-                      <td>
-                        <span className="badge badge-info" style={{ fontSize: "11px" }}>
-                          {doc.output_file?.endsWith(".zip") ? "Arsip ZIP" : "Ekstrak Halaman"}
-                        </span>
-                      </td>
-                    )}
-
-
-                    {/* Original Size */}
-                    <td style={{ color: "var(--color-graphite)", whiteSpace: "nowrap" }}>
-                      {formatBytes(doc.original_size, "—")}
-                    </td>
-
-                    {/* Output Size */}
-                    <td style={{ whiteSpace: "nowrap" }}>
-                      {doc.output_size ? (
-                        <span style={{ fontWeight: 500, color: isCompressor ? "var(--clr-success)" : "var(--color-midnight-ink)" }}>
-                          {formatBytes(doc.output_size, "—")}
-                        </span>
-                      ) : (
-                        <span style={{ color: "var(--color-graphite)" }}>—</span>
-                      )}
-                    </td>
-
-                    {/* Compressor Savings */}
-                    {activeTab === "compressor" && (
-                      <td>
-                        {savings !== null && savings > 0 ? (
-                          <span className="badge badge-done" style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}>
-                            <TrendingDown size={11} /> -{savings}%
-                          </span>
-                        ) : (
-                          <span style={{ color: "var(--color-graphite)", fontSize: "12px" }}>—</span>
-                        )}
-                      </td>
-                    )}
-
-                    {/* Status */}
-                    <td>
-                      <span
-                        className={`badge ${
-                          doc.status === "done"
-                            ? "badge-done"
-                            : doc.status === "processing"
-                            ? "badge-processing"
-                            : "badge-failed"
-                        }`}
-                      >
-                        {doc.status === "done" ? "Selesai" : doc.status === "processing" ? "Memproses" : "Gagal"}
-                      </span>
-                    </td>
-
-                    {/* Created Date */}
-                    <td style={{ color: "var(--color-graphite)", fontSize: "12.5px", whiteSpace: "nowrap" }}>
-                      {formatDate(doc.created_at)}
-                    </td>
-
-                    {/* Actions */}
-                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                      <div style={{ display: "inline-flex", gap: "6px", alignItems: "center" }}>
-                        {doc.status === "done" && (
-                          <DownloadLink
-                            href={getDownloadUrl(doc.id)}
-                            download
-                            title="Unduh Berkas Hasil"
-                            className="btn btn-secondary btn-sm"
-                            style={{ padding: "5px 9px", color: "var(--color-electric-blue)" }}
-                          >
-                            <Download size={13} />
-                          </DownloadLink>
-                        )}
-
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          style={{ padding: "5px 9px" }}
-                          onClick={() => handleRenameStart(doc)}
-                          title="Ganti Nama"
-                        >
-                          <Pencil size={13} />
-                        </button>
-
-                        <button
-                          type="button"
-                          className="btn btn-secondary btn-sm"
-                          style={{ padding: "5px 9px", color: "var(--clr-error)" }}
-                          onClick={() => handleDelete(doc.id, displayName)}
-                          disabled={deletingId === doc.id}
-                          title="Hapus Dokumen"
-                        >
-                          {deletingId === doc.id ? (
-                            <span className="animate-spin" style={{ display: "inline-block" }}>⟳</span>
-                          ) : (
-                            <Trash2 size={13} />
-                          )}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-
-          {/* Pagination Controls */}
-          <div className="pagination-bar">
-            <div className="pagination-info">
-              <span>
-                Menampilkan <strong>{startItem}</strong>–<strong>{endItem}</strong> dari{" "}
-                <strong>{totalItems}</strong> dokumen
-              </span>
-
-              <div className="pagination-page-size">
-                <span>Tampilkan:</span>
-                <select
-                  className="pagination-select"
-                  value={pageSize}
-                  onChange={(e) => handlePageSizeChange(Number(e.target.value))}
-                  aria-label="Pilih jumlah dokumen per halaman"
-                >
-                  <option value={10}>10 per halaman</option>
-                  <option value={20}>20 per halaman</option>
-                  <option value={50}>50 per halaman</option>
-                  <option value={100}>100 per halaman</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="pagination-controls">
-              <button
-                type="button"
-                className="pagination-btn"
-                onClick={() => handlePageChange(1)}
-                disabled={page <= 1 || loading}
-                title="Halaman Pertama"
-                aria-label="Halaman Pertama"
-              >
-                <ChevronsLeft size={14} />
-              </button>
-              <button
-                type="button"
-                className="pagination-btn"
-                onClick={() => handlePageChange(page - 1)}
-                disabled={page <= 1 || loading}
-                title="Halaman Sebelumnya"
-                aria-label="Halaman Sebelumnya"
-              >
-                <ChevronLeft size={14} />
-              </button>
-
-              {getPageNumbers().map((pNum, idx) =>
-                pNum === "..." ? (
-                  <span key={`ellipsis-${idx}`} className="pagination-ellipsis">
-                    …
-                  </span>
-                ) : (
-                  <button
-                    key={`page-${pNum}`}
-                    type="button"
-                    className={`pagination-btn ${page === pNum ? "active" : ""}`}
-                    onClick={() => handlePageChange(Number(pNum))}
-                    disabled={loading}
-                  >
-                    {pNum}
-                  </button>
-                )
-              )}
-
-              <button
-                type="button"
-                className="pagination-btn"
-                onClick={() => handlePageChange(page + 1)}
-                disabled={page >= totalPages || loading}
-                title="Halaman Berikutnya"
-                aria-label="Halaman Berikutnya"
-              >
-                <ChevronRight size={14} />
-              </button>
-              <button
-                type="button"
-                className="pagination-btn"
-                onClick={() => handlePageChange(totalPages)}
-                disabled={page >= totalPages || loading}
-                title="Halaman Terakhir"
-                aria-label="Halaman Terakhir"
-              >
-                <ChevronsRight size={14} />
-              </button>
-            </div>
-          </div>
-        </div>
+        <HistoryTable
+          isAllSelected={isAllSelected}
+          isSomeSelected={isSomeSelected}
+          toggleSelectAll={toggleSelectAll}
+          activeTab={activeTab}
+          filteredDocs={filteredDocs}
+          selectedIds={selectedIds}
+          toggleSelect={toggleSelect}
+          renaming={renaming}
+          renameValue={renameValue}
+          setRenameValue={setRenameValue}
+          handleRenameSubmit={handleRenameSubmit}
+          setRenaming={setRenaming}
+          formatDate={formatDate}
+          handleRenameStart={handleRenameStart}
+          handleDelete={handleDelete}
+          deletingId={deletingId}
+          page={page}
+          totalPages={totalPages}
+          totalItems={totalItems}
+          pageSize={pageSize}
+          loading={loading}
+          handlePageChange={handlePageChange}
+          handlePageSizeChange={handlePageSizeChange}
+        />
       )}
-    </div>
+    </ToolPage>
   );
 }

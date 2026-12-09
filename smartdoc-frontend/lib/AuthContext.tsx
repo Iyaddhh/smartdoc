@@ -7,7 +7,9 @@ import { authPageError, type AuthErrorStatus } from "./page-errors";
 
 export interface AuthUser {
   id: string; username: string; email: string; role: UserRole;
-  display_name: string; timezone: string; onboarding_complete: boolean; storage_quota_mb: number;
+  display_name: string; timezone: string; onboarding_complete: boolean;
+  google_linked?: boolean;
+  needs_password?: boolean;
 }
 interface AuthContextValue {
   user: AuthUser | null; isLoading: boolean; isAuthenticated: boolean; role: AccessRole;

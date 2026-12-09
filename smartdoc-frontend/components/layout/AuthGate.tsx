@@ -35,7 +35,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: "var(--color-canvas-white)",
-          gap: "14px",
+          gap: "16px",
         }}
       >
         <div
@@ -50,7 +50,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         />
         <span
           style={{
-            fontSize: "13px",
+            fontSize: "var(--text-body-sm)",
             color: "var(--color-graphite)",
             fontWeight: 500,
           }}

@@ -31,7 +31,7 @@ test("file success rejects accepted responses, empty output and JSON/HTML error 
 
 test("API transport preserves accepted status, rejects malformed success and never trusts body status", async () => {
   for (const [status, body, success] of [[201, { success: true, data: { id: "created" }, httpStatus: 202 }, true], [202, { success: true, data: { job_id: "queued" }, httpStatus: 200 }, true], [200, {}, false], [200, null, false], [200, { success: "true" }, false], [200, { success: false, data: { id: "uncommitted" } }, false], [500, { success: true }, false], [204, null, true]]) {
-    const client = load("../lib/api/client.ts", { require: () => ({ sessionFetch: async () => ({ status, ok: status < 400, json: async () => body }) }) });
+    const client = load("../lib/api/client.ts", { require: () => ({ sessionFetch: async () => ({ status, ok: status < 400, json: async () => body && typeof body.success === "boolean" ? { message: "Synthetic response", ...body } : body }) }) });
     const response = await client.apiFetch("/synthetic", { method: "POST" });
     assert.equal(response.httpStatus, status);
     assert.equal(response.success, success);

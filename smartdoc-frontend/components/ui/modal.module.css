@@ -1,0 +1,8 @@
+.dialog {
+  position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none;
+  margin: 0; border: 0; padding: 16px; color: var(--color-charcoal);
+  background: var(--color-backdrop); overflow: auto;
+}
+.dialog:not([open]) { display: none; }
+.dialog::backdrop { background: transparent; }
+.focusGuard { position: fixed; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }

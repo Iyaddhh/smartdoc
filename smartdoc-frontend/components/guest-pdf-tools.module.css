@@ -1,0 +1,8 @@
+.page { display: flex; align-items: center; gap: var(--spacing-12); min-width: 0; }
+.page > span { min-width: 0; font-size: var(--text-body-sm); overflow-wrap: anywhere; }
+.page small { display: block; color: var(--color-steel); font-size: var(--text-caption); }
+.thumbnail { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 56px; overflow: hidden; border: 1px solid var(--color-ash); border-radius: var(--radius-inputs); background: var(--color-paper-mist); color: var(--color-steel); }
+.thumbnail img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.rotate { display: grid; place-items: center; width: 44px; min-height: 44px; padding: 0; border-radius: var(--radius-inputs); color: var(--color-graphite); }
+.rotate:hover:not(:disabled) { background: var(--color-paper-mist); }
+@media (max-width: 359px) { .page { gap: var(--spacing-4); } .thumbnail { width: 32px; height: 44px; } }

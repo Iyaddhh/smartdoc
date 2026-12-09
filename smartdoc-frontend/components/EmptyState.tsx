@@ -38,25 +38,25 @@ export default function EmptyState({
         style={{
           width: "40px",
           height: "40px",
-          borderRadius: "var(--radius-cards)",
-          marginBottom: "16px",
+          borderRadius: "var(--radius-icons)",
+          marginBottom: "var(--spacing-16)",
           background: "var(--color-canvas-white)",
         }}
       >
         {icon}
       </div>
 
-      <h3 style={{ fontSize: "16px", fontWeight: 500, color: "var(--color-midnight-ink)", marginBottom: "4px" }}>
+      <h3 style={{ fontSize: "var(--text-body-lg)", fontWeight: 500, color: "var(--color-midnight-ink)", marginBottom: "var(--spacing-4)" }}>
         {title}
       </h3>
 
       <p
         style={{
           color: "var(--color-graphite)",
-          fontSize: "13.5px",
+          fontSize: "var(--text-body-sm)",
           maxWidth: "420px",
           lineHeight: 1.6,
-          marginBottom: actionText ? "20px" : "0",
+          marginBottom: actionText ? "var(--spacing-20)" : "0",
         }}
       >
         {description}

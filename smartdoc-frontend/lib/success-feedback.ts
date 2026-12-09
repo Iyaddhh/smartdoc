@@ -11,6 +11,7 @@ export function isDownloadReady(job: JobStatus | null | undefined): boolean {
 }
 
 export function mutationFailure(response: ApiResponse<unknown>): string {
+  if (response.outcomeUnknown) return "Status perubahan belum dapat dipastikan. Muat ulang data sebelum mengulangi tindakan.";
   return response.success && response.httpStatus === 202
     ? "Permintaan diterima dan masih diproses. Periksa status sebelum mencoba lagi."
     : response.message || "Perubahan belum dapat dikonfirmasi. Periksa status sebelum mencoba lagi.";

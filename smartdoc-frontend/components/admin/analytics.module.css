@@ -1,0 +1,22 @@
+.current { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--spacing-16); }
+.current h2 { font-size: var(--text-heading-sm); font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; }
+.current p { color: var(--color-steel); font-size: var(--text-body-sm); }
+.period { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--spacing-24); }
+.period > div { display: grid; gap: var(--spacing-4); }
+.period strong { font-size: var(--text-heading-sm); font-weight: var(--font-weight-medium); font-variant-numeric: tabular-nums; }
+.period span { font-size: var(--text-body-sm); color: var(--color-steel); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--spacing-16); font-size: var(--text-body-sm); }
+.total { color: var(--color-electric-blue); }.success { color: var(--clr-success); }.failed { color: var(--clr-error); }
+.chartViewport { overflow-x: auto; min-width: 0; }
+.chartViewport:focus-visible { outline: 2px solid var(--color-electric-blue); outline-offset: 2px; }
+.chart { display: block; width: 100%; height: auto; min-width: 720px; }
+.chart text { font-family: var(--font-inter); fill: var(--color-steel); font-size: var(--text-body-sm); }
+.axis { stroke: var(--color-ash); stroke-width: 1; }
+.totalLine, .successLine, .failedLine { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.totalLine { stroke: var(--color-electric-blue); }.successLine { stroke: var(--clr-success); }.failedLine { stroke: var(--clr-error); }
+.tickets { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: var(--spacing-12); }
+.tickets > div { display: grid; gap: var(--spacing-8); padding: var(--spacing-12); border: 1px solid var(--color-ash); border-radius: var(--radius-buttons); background: var(--color-paper-mist); }
+.tickets > div > span { justify-self: start; }.tickets strong { font-size: var(--text-body-xl); font-weight: var(--font-weight-medium); }
+.empty { padding: var(--spacing-32) var(--spacing-16); text-align: center; color: var(--color-steel); }
+@media (max-width: 1000px) { .tickets { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 640px) { .current,.period { grid-template-columns: minmax(0,1fr); }.tickets { grid-template-columns: repeat(2,minmax(0,1fr)); } }

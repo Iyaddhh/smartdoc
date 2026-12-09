@@ -19,6 +19,8 @@ export async function listDocuments(params?: {
   total_items: number;
   total_pages: number;
   items: DocumentItem[];
+  feature_counts: { total: number; converter: number; compressor: number; splitter: number; merger: number; watermark: number; organizer: number; page_numbers: number };
+  history_quota?: { used_bytes: number; limit_bytes: number };
 }>> {
   const qs = new URLSearchParams();
   if (params?.page) qs.set("page", String(params.page));
@@ -32,7 +34,6 @@ export function getDownloadUrl(docId: string): string {
   return `${API_BASE}/api/documents/${docId}/download`;
 }
 
-export const saveDocument = (id: string) => apiFetch<DocumentItem>(`/api/documents/${id}/save`, { method: "POST" });
 
 export function getPreviewUrl(docId: string): string {
   return `${API_BASE}/api/documents/${docId}/preview`;
@@ -72,3 +73,6 @@ export async function batchDownloadDocuments(docIds: string[]): Promise<Blob> {
   });
   return blob;
 }
+
+export const permanentlyDeleteDocument = (id:string) => apiFetch<null>(`/api/documents/${encodeURIComponent(id)}/permanent`,{method:"DELETE"});
+export const permanentlyDeleteDocuments = (ids:string[]) => apiFetch<{deleted_count:number}>("/api/documents/batch-permanent-delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids})});

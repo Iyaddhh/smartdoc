@@ -1,5 +1,6 @@
 export interface ApiResponse<T = unknown> {
   httpStatus?: number;
+  outcomeUnknown?: boolean;
   success: boolean;
   data: T | null;
   message: string;
@@ -15,23 +16,21 @@ export interface JobStatus {
   original_size?: number;
   output_size?: number | null;
   download_available?: boolean;
-  is_saved?: boolean;
   expires_at?: string | null;
   storage_notice?: string | null;
   error: string | null;
   started_at: string | null;
+  error_code?: string | null;
   finished_at: string | null;
   created_at: string;
 }
 
 export interface DocumentItem {
-  is_saved: boolean;
-  stored_size_bytes: number;
   download_available: boolean;
   expires_at: string | null;
   storage_notice: string | null;
   id: string;
-  feature: "converter" | "compressor" | "splitter" | "merger" | "watermark";
+  feature: "converter" | "compressor" | "splitter" | "merger" | "watermark" | "organizer" | "page_numbers";
   custom_name: string | null;
   original_file: string | null;
   output_file: string | null;

@@ -21,8 +21,10 @@
   --color-lavender: #7c3aed;
   --color-active-blue: #dbeaff;
   --color-violet-tint: #f5f3ff;
+  --color-yellow-tint: #fef9c3;
   --color-amber-tint: #fff7ed;
   --color-backdrop: rgb(10 10 10 / 35%);
+  --color-backdrop-strong: rgb(10 10 10 / 80%);
   --clr-success: #166534;
   --clr-success-bg: #f0fdf4;
   --clr-success-border: #bbf7d0;

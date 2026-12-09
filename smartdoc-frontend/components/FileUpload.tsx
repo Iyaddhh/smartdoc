@@ -1,24 +1,23 @@
 "use client";
 
-import { formatBytes } from "@/lib/format";
-import { validateUpload, MAX_PPTX_MB, MAX_DOC_MB, MAX_IMAGE_MB } from "@/lib/file-validation";
+import FilePreviewDialog from "@/components/tools/upload/FilePreviewDialog";
+import uploadStyles from "@/components/tools/upload/upload.module.css";
 
-import { useState, useRef, useEffect, DragEvent } from "react";
-import { createPortal } from "react-dom";
+import { uploadLimits, validateUpload } from "@/lib/file-validation";
+import { formatBytes } from "@/lib/format";
+
 import { useClientReady } from "@/hooks/useClientReady";
-import {
-  Upload,
-  X,
-  FileText,
-  AlertCircle,
-  Maximize2,
-  ZoomIn,
-  ZoomOut,
-  RotateCcw,
-  Layers,
-  FileSearch,
-} from "lucide-react";
 import { fetchFirstPagePreview } from "@/lib/api";
+import type { FileSelectionResult, UploadPreview } from "@/lib/upload-preview";
+import {
+  AlertCircle,
+  FileText,
+  Loader2,
+  Maximize2,
+  Upload,
+  X
+} from "lucide-react";
+import { DragEvent, useEffect, useRef, useState } from "react";
 
 interface FileUploadProps {
   accept?: string;
@@ -26,7 +25,9 @@ interface FileUploadProps {
   description?: string;
   maxSizeMB?: number;
   allowLargePptx?: boolean;
-  onFileSelected?: (file: File) => void | boolean | Promise<void | boolean>;
+  /** FR-12: validasi memakai batas Guest. */
+  guest?: boolean;
+  onFileSelected?: (file: File) => FileSelectionResult | Promise<FileSelectionResult>;
   onFilesSelected?: (files: File[]) => void;
   onFileClear?: () => void;
   onLoadingChange?: (loading: boolean) => void;
@@ -42,6 +43,7 @@ export default function FileUpload({
   description = "Seret & lepas berkas ke sini atau klik untuk memilih",
   maxSizeMB = 50,
   allowLargePptx = false,
+  guest = false,
   onFileSelected,
   onFilesSelected,
   onFileClear,
@@ -63,50 +65,33 @@ export default function FileUpload({
 
   // Zoom Modal State
   const [isZoomed, setIsZoomed] = useState(false);
-  const [zoomScale, setZoomScale] = useState<number>(1);
-  const [viewMode, setViewMode] = useState<"pages" | "native">("pages");
 
   const inputRef = useRef<HTMLInputElement>(null);
   const selectionVersion = useRef(0);
   const objectUrls = useRef(new Set<string>());
+  const loadingCallback = useRef(onLoadingChange);
+
+  useEffect(() => { loadingCallback.current = onLoadingChange; }, [onLoadingChange]);
 
   useEffect(() => {
     const urls = objectUrls.current;
     const version = selectionVersion;
     return () => {
       version.current++;
+      loadingCallback.current?.(false);
       urls.forEach((url) => URL.revokeObjectURL(url));
       urls.clear();
     };
   }, []);
 
 
-  // Handle ESC key & lock body scroll when modal is open
-  useEffect(() => {
-    if (!isZoomed) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isZoomed) {
-        setIsZoomed(false);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [isZoomed]);
-
-  const loadThumbnail = async (file: File, version: number) => {
+  const loadThumbnail = async (file: File, version: number, supplied?: UploadPreview | null) => {
     const ext = file.name.split(".").pop()?.toLowerCase() || "";
     objectUrls.current.forEach((url) => URL.revokeObjectURL(url));
     objectUrls.current.clear();
     setThumbnailUrl(null);
     setAllThumbnails([]);
     setTotalPages(1);
-    setViewMode("pages");
 
     // 1. If PDF, create direct Blob URL for native vector view
     if (ext === "pdf") {
@@ -139,7 +124,7 @@ export default function FileUpload({
     setThumbnailUrl(null);
     setAllThumbnails([]);
     try {
-      const res = await previewFile(file);
+      const res = supplied === undefined ? await previewFile(file) : { success: supplied !== null, data: supplied };
       if (version !== selectionVersion.current) return;
       if (res.success && res.data) {
         if (res.data.thumbnail) setThumbnailUrl(res.data.thumbnail);
@@ -165,14 +150,14 @@ export default function FileUpload({
     setValidationError(null);
 
     try {
-      const validation = await validateUpload(file, { accept, maxSizeMB, allowLargePptx });
+      const validation = await validateUpload(file, { accept, maxSizeMB, allowLargePptx, guest });
       if (version !== selectionVersion.current) return;
       setValidationError(validation.error || null);
       if (validation.valid) {
         const accepted = await onFileSelected?.(file);
         if (accepted === false || version !== selectionVersion.current) return;
         setSelectedFile(file);
-        await loadThumbnail(file, version);
+        await loadThumbnail(file, version, accepted && typeof accepted === "object" ? accepted.preview : undefined);
       }
     } catch {
       if (version === selectionVersion.current) setValidationError("Berkas gagal dipilih. Silakan coba lagi.");
@@ -242,31 +227,15 @@ export default function FileUpload({
 
   const handleOpenModal = () => {
     if (allThumbnails.length > 0 || thumbnailUrl || pdfBlobUrl) {
-      setZoomScale(1);
       setIsZoomed(true);
     }
-  };
-
-  const handleZoomIn = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setZoomScale((prev) => Math.min(2.5, +(prev + 0.25).toFixed(2)));
-  };
-
-  const handleZoomOut = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setZoomScale((prev) => Math.max(0.5, +(prev - 0.25).toFixed(2)));
-  };
-
-  const handleResetZoom = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setZoomScale(1);
   };
 
   const displayPages = allThumbnails.length > 0 ? allThumbnails : thumbnailUrl ? [thumbnailUrl] : [];
   const isPdf = selectedFile?.name.toLowerCase().endsWith(".pdf");
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
       {isValidating ? (
         <div
           className="card animate-fade-in"
@@ -276,7 +245,7 @@ export default function FileUpload({
             flexDirection: "column",
             alignItems: "center",
             justifyContent: "center",
-            gap: "10px",
+            gap: "12px",
             background: "var(--color-canvas-white)",
             border: "1px solid var(--color-ash)",
             borderRadius: "var(--radius-cards)",
@@ -295,13 +264,13 @@ export default function FileUpload({
               color: "var(--color-electric-blue)",
             }}
           >
-            <span className="animate-spin" style={{ fontSize: "18px" }}>⟳</span>
+            <Loader2 size={18} className="animate-spin" aria-hidden="true" />
           </div>
           <div>
-            <p style={{ fontSize: "13.5px", fontWeight: 500, color: "var(--color-midnight-ink)", margin: 0 }}>
+            <p style={{ fontSize: "var(--text-body-sm)", fontWeight: 500, color: "var(--color-midnight-ink)", margin: 0 }}>
               Memeriksa & Menyiapkan Dokumen...
             </p>
-            <p style={{ fontSize: "12px", color: "var(--color-graphite)", marginTop: "2px", margin: 0 }}>
+            <p style={{ fontSize: "var(--text-body-sm)", color: "var(--color-graphite)", marginTop: "2px", margin: 0 }}>
               Memvalidasi struktur berkas dan memuat konfigurasi
             </p>
           </div>
@@ -357,12 +326,12 @@ export default function FileUpload({
                     position: "absolute",
                     top: 2,
                     left: 2,
-                    background: "rgba(10, 10, 10, 0.8)",
+                    background: "color-mix(in srgb, var(--color-midnight-ink) 80%, transparent)",
                     color: "var(--color-canvas-white)",
-                    fontSize: "9px",
+                    fontSize: "var(--text-caption)",
                     fontWeight: 500,
                     padding: "1px 4px",
-                    borderRadius: "3px",
+                    borderRadius: "var(--radius-inputs)",
                     lineHeight: 1,
                   }}
                 >
@@ -373,9 +342,9 @@ export default function FileUpload({
                     position: "absolute",
                     bottom: 2,
                     right: 2,
-                    background: "rgba(10, 10, 10, 0.65)",
+                    background: "color-mix(in srgb, var(--color-midnight-ink) 65%, transparent)",
                     color: "var(--color-canvas-white)",
-                    borderRadius: "3px",
+                    borderRadius: "var(--radius-inputs)",
                     padding: "2px",
                     display: "flex",
                     alignItems: "center",
@@ -394,18 +363,18 @@ export default function FileUpload({
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontSize: "9px",
+                  fontSize: "var(--text-caption)",
                   color: "var(--color-graphite)",
                   textAlign: "center",
                   padding: "4px",
                 }}
               >
-                <span className="animate-spin" style={{ fontSize: "12px" }}>⟳</span>
+                <Loader2 size={12} className="animate-spin" aria-hidden="true" />
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "2px" }}>
                 <FileText size={20} strokeWidth={1.5} style={{ color: "var(--color-electric-blue)" }} />
-                <span style={{ fontSize: "9px", color: "var(--color-graphite)", fontWeight: 500 }}>Hal 1</span>
+                <span style={{ fontSize: "var(--text-caption)", color: "var(--color-graphite)", fontWeight: 500 }}>Hal 1</span>
               </div>
             )}
           </div>
@@ -415,7 +384,7 @@ export default function FileUpload({
             <p
               style={{
                 fontWeight: 500,
-                fontSize: "13.5px",
+                fontSize: "var(--text-body-sm)",
                 color: "var(--color-midnight-ink)",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
@@ -425,27 +394,18 @@ export default function FileUpload({
               {selectedFile.name}
             </p>
             <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "3px", flexWrap: "wrap" }}>
-              <span style={{ fontSize: "12px", color: "var(--color-graphite)" }}>
+              <span style={{ fontSize: "var(--text-body-sm)", color: "var(--color-graphite)" }}>
                 {formatBytes(selectedFile.size)}
               </span>
               <span style={{ color: "var(--color-smoke)" }}>•</span>
-              <span style={{ fontSize: "11.5px", color: "var(--clr-success)", fontWeight: 500, display: "flex", alignItems: "center", gap: "4px" }}>
+              <span style={{ fontSize: "var(--text-caption)", color: "var(--clr-success)", fontWeight: 500, display: "flex", alignItems: "center", gap: "4px" }}>
                 {totalPages > 1 ? `${totalPages} Halaman tersedia` : (thumbnailUrl || pdfBlobUrl) ? "Pratinjau siap" : "Berkas siap"}
               </span>
               {(thumbnailUrl || pdfBlobUrl) && (
                 <button
                   type="button"
                   onClick={handleOpenModal}
-                  style={{
-                    fontSize: "11.5px",
-                    fontWeight: 500,
-                    color: "var(--color-electric-blue)",
-                    background: "none",
-                    border: "none",
-                    padding: 0,
-                    cursor: "pointer",
-                    textDecoration: "underline",
-                  }}
+                  className={uploadStyles.textAction}
                 >
                   Buka Pratinjau Dokumen →
                 </button>
@@ -457,12 +417,12 @@ export default function FileUpload({
           {!disabled && (
             <button
               type="button"
-              className="btn btn-secondary btn-sm"
+              className={["btn btn-secondary btn-sm", uploadStyles.roundIconAction].join(" ")}
               onClick={clearFile}
-              style={{ padding: "6px", borderRadius: "9999px", flexShrink: 0 }}
               title="Ganti berkas"
+              aria-label={`Ganti berkas ${selectedFile.name}`}
             >
-              <X size={15} />
+              <X size={15} aria-hidden="true" />
             </button>
           )}
         </div>
@@ -492,16 +452,16 @@ export default function FileUpload({
           <div className="dropzone-icon">
             <Upload size={38} strokeWidth={1.5} />
           </div>
-          <p style={{ fontWeight: 500, fontSize: "14px", color: "var(--color-midnight-ink)", marginBottom: "4px" }}>
+          <p style={{ fontWeight: 500, fontSize: "var(--text-body)", color: "var(--color-midnight-ink)", marginBottom: "4px" }}>
             {label}
           </p>
-          <p style={{ fontSize: "13px", color: "var(--color-graphite)" }}>
+          <p style={{ fontSize: "var(--text-body-sm)", color: "var(--color-graphite)" }}>
             {description}
           </p>
           {accept && (
-            <p style={{ fontSize: "11px", color: "var(--color-graphite)", marginTop: "8px" }}>
+            <p style={{ fontSize: "var(--text-caption)", color: "var(--color-graphite)", marginTop: "8px" }}>
               {allowLargePptx
-                ? `PPTX maksimal ${Math.min(maxSizeMB, MAX_PPTX_MB)} MB; dokumen lain ${Math.min(maxSizeMB, MAX_DOC_MB)} MB; gambar ${Math.min(maxSizeMB, MAX_IMAGE_MB)} MB`
+                ? `PPTX maksimal ${Math.min(maxSizeMB, uploadLimits(guest).pptx)} MB; dokumen lain ${Math.min(maxSizeMB, uploadLimits(guest).doc)} MB; gambar ${Math.min(maxSizeMB, uploadLimits(guest).image)} MB`
                 : `Maksimum ${maxSizeMB} MB`} · Format: {accept.replace(/\./g, "").toUpperCase()}
             </p>
           )}
@@ -509,7 +469,7 @@ export default function FileUpload({
       )}
 
       {validationError && (
-        <div role="alert" className="alert alert-error animate-fade-in" style={{ padding: "10px 14px" }}>
+        <div role="alert" className="alert alert-error animate-fade-in" style={{ padding: "12px 16px" }}>
           <AlertCircle size={15} style={{ flexShrink: 0 }} />
           <span>{validationError}</span>
         </div>
@@ -517,6 +477,7 @@ export default function FileUpload({
 
       <input
         ref={inputRef}
+        aria-label={label}
         type="file"
         accept={accept}
         multiple={multiple}
@@ -528,336 +489,16 @@ export default function FileUpload({
       {/* =========================================================================
           FULL-SCREEN PORTAL MODAL (Crisp Vector / Ultra-HD Lossless Preview)
           ========================================================================= */}
-      {mounted && isZoomed && (displayPages.length > 0 || pdfBlobUrl) && createPortal(
-        <div
-          className="file-upload-preview"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Pratinjau dokumen"
-          onClick={() => setIsZoomed(false)}
-          style={{
-            position: "fixed",
-            top: 0,
-            left: 0,
-            width: "100vw",
-            height: "100vh",
-            margin: 0,
-            padding: 0,
-            background: "rgba(10, 10, 10, 0.82)",
-            backdropFilter: "blur(14px)",
-            WebkitBackdropFilter: "blur(14px)",
-            zIndex: 999999,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            overflow: "hidden",
-            boxSizing: "border-box",
-          }}
-        >
-          {/* Floating Sticky Header Controls */}
-          <div
-            className="file-upload-preview-toolbar"
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              position: "absolute",
-              top: "16px",
-              left: "50%",
-              transform: "translateX(-50%)",
-              width: "min(960px, 94vw)",
-              background: "rgba(255, 255, 255, 0.96)",
-              backdropFilter: "blur(12px)",
-              WebkitBackdropFilter: "blur(12px)",
-              borderRadius: "8px",
-              padding: "10px 20px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              boxShadow: "none",
-              border: "1px solid rgba(255,255,255,0.6)",
-              zIndex: 100,
-            }}
-          >
-            {/* File Info */}
-            <div className="file-upload-preview-info" style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
-              <div
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: "var(--radius-cardssmall)",
-                  background: "var(--color-canvas-white)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "var(--color-electric-blue)",
-                  flexShrink: 0,
-                }}
-              >
-                <Layers size={17} />
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <p
-                  style={{
-                    fontWeight: 500,
-                    fontSize: "14px",
-                    color: "var(--color-midnight-ink)",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    maxWidth: "340px",
-                  }}
-                >
-                  {selectedFile?.name}
-                </p>
-                <p style={{ fontSize: "12px", color: "var(--color-graphite)", marginTop: "1px" }}>
-                  {isPdf && pdfBlobUrl && viewMode === "native"
-                    ? "Mode Pembaca PDF Asli (Vektor Tajam 100%)"
-                    : displayPages.length ? `${displayPages.length} Halaman · Gulir ke bawah untuk melihat halaman berikutnya` : "Pratinjau halaman belum tersedia"}
-                </p>
-              </div>
-            </div>
-
-            {/* Controls & View Mode Toggle */}
-            <div className="file-upload-preview-actions" style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              {/* PDF Native Mode Switch */}
-              {isPdf && pdfBlobUrl && (
-                <button
-                  type="button"
-                  onClick={() => setViewMode(viewMode === "native" ? "pages" : "native")}
-                  className={`btn btn-sm ${viewMode === "native" ? "btn-primary" : "btn-secondary"}`}
-                  style={{ fontSize: "11.5px", padding: "5px 10px", gap: "5px" }}
-                  title="Ganti antara mode lembar halaman atau pembaca PDF bawaan browser"
-                >
-                  <FileSearch size={13} />
-                  {viewMode === "native" ? "Lihat Lembar" : "Mode PDF Asli"}
-                </button>
-              )}
-
-              {/* Zoom Buttons Group (Active in pages mode) */}
-              {viewMode === "pages" && (
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    background: "var(--color-canvas-white)",
-                    borderRadius: "var(--radius-buttons)",
-                    border: "1px solid var(--color-ash)",
-                    padding: "2px",
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={handleZoomOut}
-                    disabled={zoomScale <= 0.5}
-                    title="Perkecil (Zoom Out)"
-                    style={{
-                      padding: "6px 9px",
-                      color: zoomScale <= 0.5 ? "var(--color-smoke)" : "var(--color-midnight-ink)",
-                      cursor: zoomScale <= 0.5 ? "default" : "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                    }}
-                  >
-                    <ZoomOut size={15} />
-                  </button>
-
-                  <span
-                    style={{
-                      fontSize: "12px",
-                      fontWeight: 500,
-                      minWidth: "50px",
-                      textAlign: "center",
-                      color: "var(--color-midnight-ink)",
-                      userSelect: "none",
-                    }}
-                  >
-                    {Math.round(zoomScale * 100)}%
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={handleZoomIn}
-                    disabled={zoomScale >= 2.5}
-                    title="Perbesar (Zoom In)"
-                    style={{
-                      padding: "6px 9px",
-                      color: zoomScale >= 2.5 ? "var(--color-smoke)" : "var(--color-midnight-ink)",
-                      cursor: zoomScale >= 2.5 ? "default" : "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                    }}
-                  >
-                    <ZoomIn size={15} />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleResetZoom}
-                    title="Reset Zoom (100%)"
-                    style={{
-                      padding: "6px 9px",
-                      borderLeft: "1px solid var(--color-ash)",
-                      color: "var(--color-graphite)",
-                      cursor: "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                    }}
-                  >
-                    <RotateCcw size={13} />
-                  </button>
-                </div>
-              )}
-
-              {/* Close Button */}
-              <button
-                type="button"
-                onClick={() => setIsZoomed(false)}
-                className="btn btn-secondary btn-sm"
-                style={{
-                  width: 34,
-                  height: 34,
-                  padding: 0,
-                  borderRadius: "50%",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-                title="Tutup Pratinjau (Esc)"
-              >
-                <X size={17} />
-              </button>
-            </div>
-          </div>
-
-          {/* Viewport Content */}
-          {viewMode === "native" && pdfBlobUrl ? (
-            /* Native Vector PDF Viewport */
-            <div
-              className="file-upload-preview-viewport"
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                width: "min(1100px, 96vw)",
-                height: "calc(100vh - 120px)",
-                marginTop: "84px",
-                borderRadius: "var(--radius-cardssmall)",
-                overflow: "hidden",
-                boxShadow: "none",
-                background: "var(--color-canvas-white)",
-              }}
-            >
-              <iframe
-                src={`${pdfBlobUrl}#toolbar=1&navpanes=1`}
-                style={{ width: "100%", height: "100%", border: "none" }}
-                title="Pratinjau Dokumen PDF Asli"
-              />
-            </div>
-          ) : (
-            /* Multi-Page Ultra-HD Scrollable Canvas */
-            <div
-              className="file-upload-preview-pages"
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                width: "100vw",
-                height: "100vh",
-                overflowY: "auto",
-                overflowX: "auto",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                paddingTop: "90px",
-                paddingBottom: "60px",
-                paddingLeft: "20px",
-                paddingRight: "20px",
-                gap: "36px",
-                boxSizing: "border-box",
-              }}
-            >
-              {displayPages.length === 0 && <div className="card" role="status" style={{ maxWidth: 420, textAlign: "center", display: "grid", gap: 12 }}>
-                <p>{loadingThumbnail ? "Menyiapkan pratinjau halaman…" : "Pratinjau halaman belum berhasil dimuat. Silakan coba lagi."}</p>
-                <button type="button" className="btn btn-secondary" disabled={loadingThumbnail} onClick={() => { if (selectedFile) void loadThumbnail(selectedFile, selectionVersion.current); }}>Coba ulang halaman</button>
-              </div>}
-              {displayPages.map((pageSrc, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    alignItems: "center",
-                    gap: "10px",
-                    transition: "transform 0.15s ease-out",
-                    transform: `scale(${zoomScale})`,
-                    transformOrigin: "top center",
-                    width: "100%",
-                    maxWidth: "900px",
-                  }}
-                >
-                  {/* Page Number Badge */}
-                  <div
-                    style={{
-                      background: "rgba(10, 10, 10, 0.88)",
-                      color: "var(--color-canvas-white)",
-                      fontSize: "11.5px",
-                      fontWeight: 500,
-                      padding: "4px 14px",
-                      borderRadius: "9999px",
-                      backdropFilter: "blur(6px)",
-                      boxShadow: "none",
-                      letterSpacing: "-0.01em",
-                    }}
-                  >
-                    Halaman {idx + 1} dari {displayPages.length}
-                  </div>
-
-                  {/* Page Container */}
-                  <div
-                    style={{
-                      background: "var(--color-canvas-white)",
-                      borderRadius: "var(--radius-cardssmall)",
-                      boxShadow: "none",
-                      border: "1px solid rgba(255,255,255,0.25)",
-                      overflow: "hidden",
-                      width: "100%",
-                      display: "flex",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <img
-                      src={pageSrc}
-                      alt={`Halaman ${idx + 1} - ${selectedFile?.name}`}
-                      style={{
-                        width: "100%",
-                        height: "auto",
-                        display: "block",
-                        userSelect: "none",
-                      }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Bottom Hint */}
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              position: "absolute",
-              bottom: "16px",
-              left: "50%",
-              transform: "translateX(-50%)",
-              color: "rgba(255, 255, 255, 0.85)",
-              fontSize: "12px",
-              fontWeight: 500,
-              padding: "4px 14px",
-              borderRadius: "9999px",
-              background: "rgba(0,0,0,0.5)",
-              backdropFilter: "blur(8px)",
-              pointerEvents: "none",
-            }}
-          >
-            Tekan <kbd style={{ padding: "1px 6px", background: "rgba(255,255,255,0.25)", borderRadius: "var(--radius-cardssmall)" }}>Esc</kbd> atau klik di luar dokumen untuk menutup
-          </div>
-        </div>,
-        document.body
+      {mounted && isZoomed && (displayPages.length > 0 || pdfBlobUrl) && (
+        <FilePreviewDialog
+          onClose={() => setIsZoomed(false)}
+          selectedFile={selectedFile}
+          isPdf={isPdf}
+          pdfBlobUrl={pdfBlobUrl}
+          displayPages={displayPages}
+          loadingThumbnail={loadingThumbnail}
+          onRefresh={() => { if (selectedFile) void loadThumbnail(selectedFile, selectionVersion.current); }}
+        />
       )}
     </div>
   );

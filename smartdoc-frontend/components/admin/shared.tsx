@@ -4,7 +4,7 @@ import type { ApiResponse } from "@/lib/api/types";
 import type { PageResult } from "@/lib/api/admin-types";
 import PageHeading from "@/components/ui/PageHeading";
 
-export const toolLabels: Record<string, string> = { converter: "Konversi", compressor: "Kompresi", splitter: "Pisah halaman", merger: "Gabung berkas", watermark: "Watermark & sandi", other: "Lainnya" };
+export const toolLabels: Record<string, string> = { converter: "Konversi", compressor: "Kompresi", splitter: "Pisah halaman", merger: "Gabung berkas", watermark: "Watermark & sandi", organizer: "Atur halaman PDF", page_numbers: "Nomor halaman", other: "Lainnya" };
 export const statusLabels: Record<string, string> = { pending: "Menunggu", processing: "Diproses", done: "Selesai", failed: "Gagal", unknown: "Tidak diketahui" };
 export const dateTime = (date: string) => new Date(date).toLocaleString("id-ID");
 export const sizeLabel = (bytes: number) => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;

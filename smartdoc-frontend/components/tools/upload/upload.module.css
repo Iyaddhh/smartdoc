@@ -1,0 +1,27 @@
+/* Shared uploader and upload preview controls (T-178/T-179). Desktop stays compact; mobile targets are 44px. */
+.textAction.textAction {
+  display: inline-flex; align-items: center; min-height: 24px; padding: 0;
+  border: 0; background: none; color: var(--color-electric-blue);
+  font-size: var(--text-caption); font-weight: var(--font-weight-medium);
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+.roundIconAction.roundIconAction {
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; border-radius: var(--radius-full);
+}
+.zoomGroup { display: flex; align-items: center; padding: 2px; border: 1px solid var(--color-ash); border-radius: var(--radius-buttons); background: var(--color-canvas-white); }
+.zoomButton.zoomButton {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px; padding: var(--spacing-4) var(--spacing-8);
+  border: 0; border-radius: var(--radius-inputs); background: transparent; color: var(--color-midnight-ink); cursor: pointer;
+}
+.zoomButton.zoomButton:hover:not(:disabled) { background: var(--color-paper-mist); }
+.zoomButton.zoomButton:disabled { color: var(--color-smoke); cursor: default; }
+.zoomReset.zoomReset { border-left: 1px solid var(--color-ash); border-radius: 0 var(--radius-inputs) var(--radius-inputs) 0; color: var(--color-graphite); }
+.zoomValue { min-width: 48px; text-align: center; font-size: var(--text-caption); font-weight: var(--font-weight-medium); color: var(--color-midnight-ink); user-select: none; }
+.modeToggle.modeToggle { gap: var(--spacing-4); padding: var(--spacing-4) var(--spacing-12); font-size: var(--text-caption); }
+.spinnerTile { display: inline-flex; color: var(--color-electric-blue); }
+@media (max-width: 640px) {
+  .textAction.textAction { min-height: 44px; }
+  .roundIconAction.roundIconAction, .zoomButton.zoomButton { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; }
+  .modeToggle.modeToggle { min-height: 44px; }
+}

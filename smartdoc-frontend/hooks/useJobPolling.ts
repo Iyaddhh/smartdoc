@@ -23,6 +23,7 @@ interface UseJobPollingResult {
   /** Interval polling saat ini (berguna untuk debugging/UI feedback) */
   currentIntervalMs: number;
   stop: () => void;
+  retry: () => void;
 }
 
 export function useJobPolling(
@@ -42,6 +43,7 @@ export function useJobPolling(
   const [error, setError] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [currentIntervalMs, setCurrentIntervalMs] = useState(intervalMs);
+  const [attempt, setAttempt] = useState(0);
 
   const pollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const secondTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -50,6 +52,7 @@ export function useJobPolling(
   const isHandledRef = useRef(false);
   // Ref untuk melacak backoff interval tanpa memicu re-render
   const currentIntervalRef = useRef(intervalMs);
+  const lastJobId = useRef<string | null>(null);
 
   useEffect(() => { onDoneRef.current = onDone; }, [onDone]);
   useEffect(() => { onFailedRef.current = onFailed; }, [onFailed]);
@@ -66,11 +69,19 @@ export function useJobPolling(
     setIsPolling(false);
   }, []);
 
+  const retry = useCallback(() => {
+    if (!jobId) return;
+    setError(null);
+    setIsPolling(true);
+    setAttempt((value) => value + 1);
+  }, [jobId]);
+
   useEffect(() => {
     if (!jobId) {
       // Reset the state of the external polling subscription when it is removed.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setJob(null);
+      lastJobId.current = null;
       setError(null);
       setElapsedSeconds(0);
       setCurrentIntervalMs(intervalMs);
@@ -85,7 +96,9 @@ export function useJobPolling(
     currentIntervalRef.current = intervalMs; // Reset backoff untuk job baru
     setCurrentIntervalMs(intervalMs);
     setIsPolling(true);
-    setJob(null);
+    // Keep the last confirmed snapshot when retrying the same job.
+    if (lastJobId.current !== jobId) setJob(null);
+    lastJobId.current = jobId;
     setError(null);
     setElapsedSeconds(0);
 
@@ -105,6 +118,13 @@ export function useJobPolling(
         if (!res.success || !res.data) {
           isHandledRef.current = true;
           setError(res.error || "Gagal mendapatkan status job");
+          stop();
+          return;
+        }
+
+        if (res.data.id !== jobId || !res.data.document_id || !["pending", "processing", "done", "failed"].includes(res.data.status)) {
+          isHandledRef.current = true;
+          setError("Status proses belum dapat dipastikan. Periksa status lagi atau buka riwayat dokumen.");
           stop();
           return;
         }
@@ -167,7 +187,7 @@ export function useJobPolling(
       isMounted = false;
       stop();
     };
-  }, [jobId, intervalMs, maxIntervalMs, backoffFactor, stop]);
+  }, [jobId, intervalMs, maxIntervalMs, backoffFactor, stop, attempt]);
 
-  return { job, isPolling, error, elapsedSeconds, currentIntervalMs, stop };
+  return { job, isPolling, error, elapsedSeconds, currentIntervalMs, stop, retry };
 }

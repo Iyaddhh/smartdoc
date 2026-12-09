@@ -1,0 +1,6 @@
+.group { display: grid; gap: var(--spacing-12); border-top: 1px solid var(--color-ash); padding-top: var(--spacing-24); min-width: 0; }
+.group h2 { font-size: var(--text-body-lg); }
+.group p { font-size: var(--text-body-sm); overflow-wrap: anywhere; }
+.googleButton.googleButton { background: #fff; border: 1px solid #747775; color: #1f1f1f; min-height: 44px; padding: 10px 12px; gap: 10px; width: 100%; font: 500 14px/20px Arial, sans-serif; letter-spacing: normal; }
+.googleButton.googleButton:hover:not(:disabled) { background: #f8fafd; color: #1f1f1f; }
+.googleButton img { flex-shrink: 0; }

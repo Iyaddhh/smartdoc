@@ -1,23 +1,27 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Download, Eye, RefreshCw, X } from "lucide-react";
-import type { GuestToolId } from "@/lib/guest-tools";
+import { Download, Eye, RefreshCw, X } from "lucide-react";
+import SortableFileList from "@/components/SortableFileList";
+import type { StandardGuestToolId } from "@/lib/guest-tools";
+import GuestPrivacyNote from "@/components/GuestPrivacyNote";
+import GuestAccountInvite from "@/components/GuestAccountInvite";
 import FileUpload from "@/components/FileUpload";
 import ProcessingModal from "@/components/ProcessingModal";
 import FeatureGuideModal, { GuideButton } from "@/components/FeatureGuideModal";
 import TextField from "@/components/ui/TextField";
 import { conversionFormatLabels, getConversionFormats, type ConversionFormat } from "@/lib/conversion-formats";
 import { previewGuestFile, type GuestPreview } from "@/lib/guest-api";
-import { validateUpload, MAX_DOC_MB, MAX_PPTX_MB, MAX_MULTI_IMAGES } from "@/lib/file-validation";
+import { validateUpload, GUEST_MAX_DOC_MB, GUEST_MAX_IMAGE_MB, GUEST_MAX_PPTX_MB, GUEST_MAX_TOTAL_MB, MAX_MULTI_IMAGES } from "@/lib/file-validation";
 import { formatBytes } from "@/lib/format";
 import { validatePageSelection } from "@/lib/page-selection";
 import { isCompletedFile } from "@/lib/success-feedback";
 
-type Result = { url: string; name: string; size: number; inputSize: number; type: string; blob: Blob; passwordProtected: boolean };
+export type GuestResult = { url: string; name: string; size: number; inputSize: number; type: string; blob: Blob; passwordProtected: boolean };
+type Result = GuestResult;
 const titles = { converter: "Konversi dokumen", compressor: "Kompresi berkas", splitter: "Pisah halaman", merger: "Gabung berkas", watermark: "Watermark & sandi" };
 
-function ResultPreview({ result }: { result: Result }) {
+export function ResultPreview({ result }: { result: Result }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pdf = result.type === "application/pdf" || result.name.endsWith(".pdf");
   const image = result.type.startsWith("image/");
@@ -50,7 +54,20 @@ function ResultPreview({ result }: { result: Result }) {
   </>;
 }
 
-export default function GuestToolForm({ tool }: { tool: GuestToolId }) {
+export function GuestToolResult({ result, onReset, compression = false }: { result: GuestResult; onReset: () => void; compression?: boolean }) {
+  return <section className="card guest-tool-result" aria-label="Hasil pemrosesan">
+    <h2 role="status">Dokumen berhasil diproses</h2><p>{result.name}</p>
+    <p className="guest-help">Ukuran awal: {formatBytes(result.inputSize)} · Hasil: {formatBytes(result.size)}
+      {compression && (result.size < result.inputSize ? ` · Hemat ${((1 - result.size / result.inputSize) * 100).toFixed(1)}%` : " · Ukuran berkas sudah optimal.")}</p>
+    <ResultPreview result={result} />
+    <div className="guest-tool-actions"><a className="btn btn-primary" href={result.url} download={result.name}><Download size={16} /> Unduh hasil</a>
+      <button className="btn btn-secondary" type="button" onClick={onReset}><RefreshCw size={16} /> Proses berkas lain</button></div>
+    <GuestPrivacyNote result />
+    <GuestAccountInvite />
+  </section>;
+}
+
+export default function GuestToolForm({ tool }: { tool: StandardGuestToolId }) {
   const [files, setFiles] = useState<File[]>([]);
   const [outputFormat, setOutputFormat] = useState<ConversionFormat | "">("");
   const [splitMode, setSplitMode] = useState<"range" | "all" | "chunks">("range");
@@ -65,6 +82,9 @@ export default function GuestToolForm({ tool }: { tool: GuestToolId }) {
   const [color, setColor] = useState("#64748b");
   const [customTitle, setCustomTitle] = useState("");
   const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+  const uncertainRequest = useRef(false);
+  const [uncertain, setUncertain] = useState(false);
   const [validating, setValidating] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState("");
@@ -82,7 +102,7 @@ export default function GuestToolForm({ tool }: { tool: GuestToolId }) {
   const availableFormats = getConversionFormats(files);
   const accept = tool === "watermark" || tool === "splitter" ? ".pdf,.docx" : ".pdf,.docx,.xlsx,.pptx,.jpg,.jpeg,.png";
   const multiple = tool === "converter" || (tool === "merger" && mergeMode === "combine");
-  const maxUploadMB = tool === "compressor" ? MAX_PPTX_MB : MAX_DOC_MB;
+  const maxUploadMB = tool === "compressor" ? GUEST_MAX_PPTX_MB : GUEST_MAX_TOTAL_MB;
   const selectionError = tool === "converter" && files.length > 0 && !availableFormats.length ? "Banyak berkas hanya untuk gambar menjadi PDF." : "";
   const pageSelection = validatePageSelection(pageRange, preview?.total_pages);
   const pageRangeError = tool === "splitter" && splitMode === "range" ? pageSelection.error : "";
@@ -134,7 +154,7 @@ export default function GuestToolForm({ tool }: { tool: GuestToolId }) {
       if (!multiple && slot === undefined && next.length > 1) throw new Error("Pilih satu berkas.");
       if (next.reduce((sum, file) => sum + file.size, 0) > maxUploadMB * 1024 * 1024) throw new Error(`Maksimal total ${maxUploadMB} MB per proses.`);
       for (const file of selected) {
-        const validation = await validateUpload(file, { accept, maxSizeMB: maxUploadMB, allowLargePptx: tool === "compressor" });
+        const validation = await validateUpload(file, { accept, maxSizeMB: maxUploadMB, allowLargePptx: tool === "compressor", guest: true });
         if (!validation.valid) throw new Error(validation.error);
       }
       if (tool === "converter" && !getConversionFormats(next).length) throw new Error("Pilih satu PDF/Office, atau beberapa gambar JPG, JPEG, PNG untuk dijadikan PDF.");
@@ -150,18 +170,13 @@ export default function GuestToolForm({ tool }: { tool: GuestToolId }) {
   }
 
   function reset() {
+    uncertainRequest.current = false;
+    setUncertain(false);
     selectionVersion.current++;
     updateFiles([]);
     setValidating(false);
     setCustomTitle("");
     setUploadKey((value) => value + 1);
-  }
-
-  function moveFile(index: number, target: number) {
-    const next = [...files];
-    const [file] = next.splice(index, 1);
-    next.splice(target, 0, file);
-    updateFiles(next);
   }
 
   function togglePage(page: number) {
@@ -172,8 +187,9 @@ export default function GuestToolForm({ tool }: { tool: GuestToolId }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || validating || !files.length || selectionError || pageRangeError || watermarkError) return;
+    if (submitting.current || uncertainRequest.current || busy || validating || !files.length || selectionError || pageRangeError || watermarkError) return;
     const form = new FormData(event.currentTarget);
+    submitting.current = true;
     files.forEach((file) => form.append("files", file));
     setResult(null);
     setError("");
@@ -181,15 +197,18 @@ export default function GuestToolForm({ tool }: { tool: GuestToolId }) {
     setBusy(true);
     const abort = new AbortController();
     controller.current = abort;
+    let outcomeUnknown = true;
     try {
       const response = await fetch(`/api/guest/${tool}`, { method: "POST", body: form, signal: abort.signal, credentials: "omit" });
       if (!response.ok) {
+        outcomeUnknown = response.status >= 500;
         const body = await response.json().catch(() => null);
         throw new Error(body?.message || (typeof body?.detail === "string" ? body.detail : "Berkas gagal diproses. Periksa pengaturan dan coba lagi."));
       }
       const blob = await response.blob();
       if (abort.signal.aborted) return;
       if (!isCompletedFile(response, blob)) throw new Error("Berkas hasil belum tersedia atau respons server tidak valid. Periksa status sebelum mencoba lagi.");
+      outcomeUnknown = false;
       const disposition = response.headers.get("Content-Disposition") || "";
       const original = disposition.match(/filename="([^"]+)"/)?.[1] || "hasil.pdf";
       const extension = original.split(".").pop();
@@ -197,8 +216,13 @@ export default function GuestToolForm({ tool }: { tool: GuestToolId }) {
       const name = stem ? `${stem.replace(/\.(pdf|docx|zip|jpg|jpeg|png|xlsx|pptx)$/i, "")}.${extension}` : original;
       setResult({ url: URL.createObjectURL(blob), name, size: blob.size, inputSize: files.reduce((sum, file) => sum + file.size, 0), type: blob.type, blob, passwordProtected: tool === "watermark" && Boolean(form.get("password")) });
     } catch (cause) {
-      if (!abort.signal.aborted) setError(cause instanceof Error ? cause.message : "Koneksi gagal. Coba lagi.");
+      if (!abort.signal.aborted) {
+        uncertainRequest.current = outcomeUnknown;
+        setUncertain(outcomeUnknown);
+        setError(outcomeUnknown ? "Status permintaan belum dapat dipastikan; proses mungkin masih berjalan. Tunggu sebelum mengosongkan form untuk pekerjaan baru." : cause instanceof Error ? cause.message : "Permintaan belum dapat diproses.");
+      }
     } finally {
+      submitting.current = false;
       if (!abort.signal.aborted) setBusy(false);
     }
   }
@@ -206,14 +230,7 @@ export default function GuestToolForm({ tool }: { tool: GuestToolId }) {
   const selected = new Set(pageSelection.pages);
   return <div className="guest-tool-workbench">
     <div className="guest-tool-toolbar"><p>Unggah, atur, lalu unduh hasil dokumen Anda.</p><GuideButton onClick={() => setShowGuide(true)} /></div>
-    {result ? <section className="card guest-tool-result" aria-label="Hasil pemrosesan">
-      <h2 role="status">Dokumen berhasil diproses</h2><p>{result.name}</p>
-      <p className="guest-help">Ukuran awal: {formatBytes(result.inputSize)} · Hasil: {formatBytes(result.size)}
-        {tool === "compressor" && (result.size < result.inputSize ? ` · Hemat ${((1 - result.size / result.inputSize) * 100).toFixed(1)}%` : " · Ukuran berkas sudah optimal.")}</p>
-      <ResultPreview result={result} />
-      <div className="guest-tool-actions"><a className="btn btn-primary" href={result.url} download={result.name}><Download size={16} /> Unduh hasil</a>
-        <button className="btn btn-secondary" type="button" onClick={reset}><RefreshCw size={16} /> Proses berkas lain</button></div>
-    </section> : <form onSubmit={submit} className="guest-tool-form" aria-busy={busy} aria-label="Proses dokumen tanpa login">
+    {result ? <GuestToolResult result={result} onReset={reset} compression={tool === "compressor"} /> : <form onSubmit={submit} className="guest-tool-form" aria-busy={busy} aria-label="Proses dokumen tanpa login">
       <fieldset disabled={busy || validating} className="guest-tool-controls">
         {tool === "merger" && <div className="guest-tool-actions" role="group" aria-label="Mode penggabungan">
           {([['insert', 'Sisipkan dokumen'], ['combine', 'Gabung berurutan']] as const).map(([mode, label]) => <button key={mode} type="button" className={`btn ${mergeMode === mode ? "btn-primary" : "btn-secondary"}`} aria-pressed={mergeMode === mode} onClick={() => { setMergeMode(mode); reset(); }}>{label}</button>)}
@@ -222,25 +239,18 @@ export default function GuestToolForm({ tool }: { tool: GuestToolId }) {
         <section className="card guest-tool-section">
           <h2>1. Pilih berkas</h2>
           {tool === "merger" && mergeMode === "insert" ? <>
-            <FileUpload key={`${uploadKey}-main`} accept={accept} maxSizeMB={35} label="Unggah dokumen utama" disabled={busy || validating} previewFile={previewGuestFile} onFileSelected={(file) => selectFiles([file], 0)} onFileClear={reset} />
-            {files[0] && <><FileUpload key={`${uploadKey}-insert`} accept={accept} maxSizeMB={35} label="Unggah dokumen sisipan" disabled={busy || validating} previewFile={previewGuestFile} onFileSelected={(file) => selectFiles([file], 1)} onFileClear={() => updateFiles(files.slice(0, 1))} />{files[1] && <p>Dokumen sisipan: {files[1].name}</p>}</>}
-          </> : <FileUpload key={uploadKey} accept={accept} maxSizeMB={maxUploadMB} allowLargePptx={tool === "compressor"} multiple={multiple} disabled={busy || validating} previewFile={previewGuestFile}
+            <FileUpload key={`${uploadKey}-main`} accept={accept} maxSizeMB={GUEST_MAX_DOC_MB} guest label="Unggah dokumen utama" disabled={busy || validating} previewFile={previewGuestFile} onFileSelected={(file) => selectFiles([file], 0)} onFileClear={reset} />
+            {files[0] && <><FileUpload key={`${uploadKey}-insert`} accept={accept} maxSizeMB={GUEST_MAX_DOC_MB} guest label="Unggah dokumen sisipan" disabled={busy || validating} previewFile={previewGuestFile} onFileSelected={(file) => selectFiles([file], 1)} onFileClear={() => updateFiles(files.slice(0, 1))} />{files[1] && <p>Dokumen sisipan: {files[1].name}</p>}</>}
+          </> : <FileUpload key={uploadKey} accept={accept} maxSizeMB={maxUploadMB} allowLargePptx={tool === "compressor"} guest multiple={multiple} disabled={busy || validating} previewFile={previewGuestFile}
             label={files.length && multiple ? "Tambahkan berkas" : "Unggah dokumen"}
             onFileSelected={multiple ? undefined : (file) => selectFiles([file])}
             onFilesSelected={multiple ? (chosen) => selectFiles(chosen) : undefined} onFileClear={reset} />}
-          <p className="guest-help">{tool === "compressor" ? `PPTX maksimal ${MAX_PPTX_MB} MB; dokumen lain maksimal ${MAX_DOC_MB} MB.` : `Maksimal total ${MAX_DOC_MB} MB per proses.`} Gambar maksimal 12 MB per berkas.</p>
-          {tool === "compressor" && <p className="guest-help">PPTX menggunakan kompresi Seimbang. Semua slide, teks, catatan, dan objek dipertahankan; warna atau detail gambar dapat sedikit berubah.</p>}
-          {files.length > 0 && !(tool === "merger" && mergeMode === "insert") && <ol className="guest-file-queue">{files.map((file, index) => <li key={`${index}-${file.name}`}>
-            <span>{file.name}<small>{formatBytes(file.size)}</small></span>
-            {multiple && <div className="guest-tool-actions">
-              <button type="button" className="btn btn-secondary btn-sm" disabled={index === 0} aria-label={`Pindahkan ${file.name} ke awal`} onClick={() => moveFile(index, 0)}>Awal</button>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={index === 0} aria-label={`Naikkan ${file.name}`} onClick={() => moveFile(index, index - 1)}><ArrowUp size={14} /></button>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={index === files.length - 1} aria-label={`Turunkan ${file.name}`} onClick={() => moveFile(index, index + 1)}><ArrowDown size={14} /></button>
-              <button type="button" className="btn btn-secondary btn-sm" disabled={index === files.length - 1} aria-label={`Pindahkan ${file.name} ke akhir`} onClick={() => moveFile(index, files.length - 1)}>Akhir</button>
-            </div>}
-            <button type="button" className="btn btn-secondary btn-sm" aria-label={`Hapus ${file.name}`} onClick={() => { updateFiles(files.filter((_, position) => position !== index)); setUploadKey((value) => value + 1); }}><X size={14} /></button>
-          </li>)}</ol>}
-          {files.length > 0 && <button type="button" className="btn btn-secondary btn-sm" onClick={reset}>Ganti semua berkas</button>}
+          {tool !== "compressor" && <p className="guest-help">Tanpa akun: maksimal total {GUEST_MAX_TOTAL_MB} MB per proses. Gambar maksimal {GUEST_MAX_IMAGE_MB} MB per berkas.</p>}
+          <GuestPrivacyNote />
+          {files.length > 0 && multiple && <SortableFileList files={files} disabled={busy || validating}
+            onReorder={updateFiles}
+            onRemove={index => { updateFiles(files.filter((_, position) => position !== index)); setUploadKey(value => value + 1); }} />}
+          {files.length > 0 && (multiple || tool === "merger") && <button type="button" className="btn btn-secondary btn-sm" onClick={reset}>Ganti semua berkas</button>}
         </section>
         {files.length > 0 && <section className="card guest-tool-section">
           <h2>2. Atur {titles[tool].toLowerCase()}</h2>
@@ -261,7 +271,7 @@ export default function GuestToolForm({ tool }: { tool: GuestToolId }) {
             <p className="guest-help">Dokumen utama: {preview ? `${preview.total_pages} halaman` : "jumlah halaman akan diperiksa saat diproses"}.</p>
             <label>Posisi sisipan<select name="insert_position" value={insertPosition} onChange={(event) => setInsertPosition(event.target.value)}><option value="start">Awal dokumen</option><option value="end">Akhir dokumen</option><option value="custom">Setelah halaman tertentu</option></select></label>
             {insertPosition === "custom" && <label>Sisipkan setelah halaman<input type="number" name="after_page" defaultValue="1" min="1" max={preview?.total_pages} required /></label>}
-          </> : <p className="guest-help">Berkas digabung sesuai urutan di atas. Gunakan tombol panah untuk mengubah urutan.</p>)}
+          </> : <p className="guest-help">Berkas digabung sesuai urutan di atas.</p>)}
           {tool === "watermark" && <>
             <label className="guest-tool-toggle"><input type="checkbox" checked={watermarkEnabled} onChange={(event) => setWatermarkEnabled(event.target.checked)} /> Tambahkan watermark</label>
             {watermarkEnabled && <>
@@ -295,13 +305,12 @@ export default function GuestToolForm({ tool }: { tool: GuestToolId }) {
           {preview && preview.total_pages > preview.thumbnails.length && <p className="guest-help">Pratinjau menampilkan {preview.thumbnails.length} halaman pertama. Gunakan rentang halaman untuk memilih halaman lainnya.</p>}
         </section>}
         {selectionError && <p role="alert" className="guest-error">{selectionError}</p>}
-        <button className="btn btn-primary" type="submit" disabled={!files.length || !!selectionError || !!pageRangeError || !!watermarkError || (tool === "merger" && files.length < 2) || (tool === "watermark" && !watermarkEnabled && !passwordEnabled)}>Proses {titles[tool].toLowerCase()}</button>
+        <button className="btn btn-primary" type="submit" disabled={uncertain || !files.length || !!selectionError || !!pageRangeError || !!watermarkError || (tool === "merger" && files.length < 2) || (tool === "watermark" && !watermarkEnabled && !passwordEnabled)}>Proses {titles[tool].toLowerCase()}</button>
       </fieldset>
       {error && <p role="alert" className="guest-error">{error}</p>}
       <p role="status" aria-live="polite">{validating ? "Memeriksa berkas…" : ""}</p>
     </form>}
-    <p className="guest-help">Tanpa login. Berkas tidak masuk riwayat atau workspace. Salinan sementara di server dihapus setelah proses selesai. Unduh hasil sebelum memuat ulang atau meninggalkan halaman.</p>
     <ProcessingModal isOpen={busy} title={`Memproses ${titles[tool].toLowerCase()}`} filename={files[0]?.name} job={null} isPolling={busy} elapsedSeconds={elapsed} />
-    <FeatureGuideModal feature={tool} isOpen={showGuide} onClose={() => setShowGuide(false)} />
+    <FeatureGuideModal feature={tool} guest isOpen={showGuide} onClose={() => setShowGuide(false)} />
   </div>;
 }

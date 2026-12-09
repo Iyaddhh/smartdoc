@@ -4,6 +4,7 @@ import { sessionFetch } from "../session";
 export { API_BASE } from "../session";
 
 export async function apiFetch<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
+  const mutation = !["GET", "HEAD", "OPTIONS"].includes((init?.method || "GET").toUpperCase());
   try {
     const headers = new Headers(init?.headers);
     if (!headers.has("Accept")) headers.set("Accept", "application/json");
@@ -31,16 +32,18 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<Api
     const json = (await res.json().catch(() => null)) as ApiResponse<T> | null;
 
     if (!res.ok) {
+      const unavailable = res.status >= 500;
       return {
         httpStatus: res.status,
         success: false,
         data: null,
         message: json?.message || `HTTP Error ${res.status}`,
-        error: json?.error || `Permintaan gagal dengan status HTTP ${res.status}`,
+        error: unavailable ? (mutation ? "Layanan bermasalah. Status perubahan belum dapat dipastikan; periksa data sebelum mengulang." : "Layanan sedang bermasalah. Silakan coba memuat kembali.") : json?.error || json?.message || `Permintaan gagal dengan status HTTP ${res.status}`,
+        outcomeUnknown: mutation && unavailable,
       };
     }
 
-    if (json && typeof json === "object" && typeof json.success === "boolean") {
+    if (json && typeof json === "object" && typeof json.success === "boolean" && typeof json.message === "string") {
       return { ...json, data: json.success ? json.data ?? null : null, httpStatus: res.status };
     }
 
@@ -50,14 +53,15 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<Api
       data: null,
       message: "Respons server tidak valid. Periksa status sebelum mencoba lagi.",
       error: "INVALID_RESPONSE",
+      outcomeUnknown: mutation,
     };
-  } catch (err: unknown) {
-    const errorMsg = err instanceof Error ? err.message : "Network error";
+  } catch {
     return {
       success: false,
       data: null,
       message: "Gagal terhubung ke backend",
-      error: `Server backend belum aktif atau tidak dapat dijangkau (${errorMsg}). Pastikan backend berjalan di port 8000.`,
+      error: mutation ? "Koneksi terputus. Status perubahan belum dapat dipastikan; periksa data sebelum mengulang." : "Koneksi terputus. Silakan coba memuat kembali.",
+      outcomeUnknown: mutation,
     };
   }
 }

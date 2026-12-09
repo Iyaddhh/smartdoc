@@ -7,8 +7,12 @@ function csrfToken() {
 
 async function request(path: string, init?: RequestInit) {
   const method = (init?.method || "GET").toUpperCase();
-  if (!["GET", "HEAD", "OPTIONS"].includes(method) && !csrfToken()) {
-    await fetch(`${API_BASE}/api/auth/csrf`, { credentials: "include", cache: "no-store" });
+  const mutation = !["GET", "HEAD", "OPTIONS"].includes(method);
+  if (mutation && (path.startsWith("/api/auth/") || !csrfToken())) {
+    const bootstrap = await fetch(`${API_BASE}/api/auth/csrf`, {
+      credentials: "include", cache: "no-store", signal: init?.signal,
+    });
+    if (!bootstrap.ok) return bootstrap;
   }
   const headers = new Headers(init?.headers);
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) headers.set("X-CSRF-Token", csrfToken());

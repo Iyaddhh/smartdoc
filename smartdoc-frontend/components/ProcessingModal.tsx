@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useEffect } from "react";
-import { createPortal } from "react-dom";
+import React, { useId, useState } from "react";
+import ProcessRecovery from "@/components/ProcessRecovery";
+import Modal from "@/components/ui/Modal";
 import { useClientReady } from "@/hooks/useClientReady";
 import { JobStatus } from "@/lib/api";
+import { processingProgress } from "@/lib/processing-progress";
 import { Loader2, Timer, Sparkles, XCircle, RefreshCw, FileOutput } from "lucide-react";
 
 interface ProcessingModalProps {
@@ -18,22 +20,14 @@ interface ProcessingModalProps {
   elapsedSeconds?: number;
   onRetry?: () => void;
   onClose?: () => void;
+  jobId?: string | null;
+  onRefresh?: () => void;
 }
 
 function formatDuration(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
   return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-}
-
-function getProgressDetail(status: string, progress: number): string {
-  if (status === "done") return "Proses berhasil diselesaikan!";
-  if (status === "failed") return "Terjadi kendala saat memproses dokumen";
-  if (progress <= 15) return "Membaca & memvalidasi file...";
-  if (progress <= 40) return "Menganalisis konten & struktur berkas...";
-  if (progress <= 75) return "Mengeksekusi konversi & transformasi data...";
-  if (progress <= 95) return "Menyusun output & finalisasi berkas...";
-  return "Menyelesaikan proses...";
 }
 
 export default function ProcessingModal({
@@ -48,40 +42,27 @@ export default function ProcessingModal({
   elapsedSeconds = 0,
   onRetry,
   onClose,
+  jobId,
+  onRefresh,
 }: ProcessingModalProps) {
   const mounted = useClientReady();
+  const [dismissedJobId, setDismissedJobId] = useState<string | null>(null);
 
 
-  // Lock body scroll when modal is open
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [isOpen]);
+  const titleId = useId();
+  const descriptionId = useId();
 
   if (!mounted || !isOpen) return null;
 
-  const status = error ? "failed" : (job?.status ?? (isPolling ? "processing" : "pending"));
-
-  let progress = 0;
-  if (status === "done") {
-    progress = 100;
-  } else if (status === "failed") {
-    progress = job?.progress || 0;
-  } else if (isPolling || status === "processing") {
-    const estimatedProgress = Math.min(20 + elapsedSeconds * 14, 95);
-    progress = Math.max(job?.progress || 0, estimatedProgress);
-  }
-
-  const detailText = getProgressDetail(status, progress);
+  const { status, progress, message } = processingProgress(job, isPolling, error);
+  const readFailure = Boolean(error && jobId && job?.status !== "failed");
+  const refresh = () => { setDismissedJobId(null); onRefresh?.(); };
+  const close = readFailure ? () => setDismissedJobId(jobId || null) : onClose;
+  if (jobId && dismissedJobId === jobId && readFailure) return <ProcessRecovery onRefresh={refresh} />;
 
   const modalContent = (
-    <div
+    <Modal open={isOpen} onClose={status === "failed" ? close : undefined}
+      aria-labelledby={titleId} aria-describedby={descriptionId}
       style={{
         position: "fixed",
         top: 0,
@@ -118,7 +99,7 @@ export default function ProcessingModal({
         }}
       >
         {/* Top Header Icon & Title */}
-        <div style={{ display: "flex", alignItems: "flex-start", gap: "14px" }}>
+        <div style={{ display: "flex", alignItems: "flex-start", gap: "16px" }}>
           <div
             style={{
               width: "44px",
@@ -140,24 +121,24 @@ export default function ProcessingModal({
           </div>
 
           <div style={{ flex: 1, minWidth: 0 }}>
-            <h3
+            <h3 id={titleId}
               style={{
-                fontSize: "16px",
+                fontSize: "var(--text-body-lg)",
                 fontWeight: 500,
                 color: "var(--color-midnight-ink)",
                 marginBottom: "4px",
               }}
             >
-              {status === "failed" ? "Konversi Terkendala" : title}
+              {readFailure ? "Status proses belum dapat dipastikan" : status === "failed" ? "Pemrosesan terkendala" : title}
             </h3>
-            <p
+            <p id={descriptionId}
               style={{
-                fontSize: "12.5px",
+                fontSize: "var(--text-body-sm)",
                 color: "var(--color-graphite)",
                 lineHeight: 1.4,
               }}
             >
-              {status === "failed" ? "Gagal menyelesaikan proses konversi dokumen." : subtitle}
+              {readFailure ? "Proses mungkin masih berjalan. Periksa status lagi tanpa mengunggah ulang berkas." : status === "failed" ? "Proses dokumen tidak berhasil diselesaikan." : subtitle}
             </p>
           </div>
         </div>
@@ -169,18 +150,18 @@ export default function ProcessingModal({
               background: "var(--color-canvas-white)",
               border: "1px solid var(--color-ash)",
               borderRadius: "var(--radius-cardssmall)",
-              padding: "12px 14px",
+              padding: "12px 16px",
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
-              gap: "10px",
+              gap: "12px",
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
               <FileOutput size={16} style={{ color: "var(--color-graphite)", flexShrink: 0 }} />
               <span
                 style={{
-                  fontSize: "13px",
+                  fontSize: "var(--text-body-sm)",
                   fontWeight: 500,
                   color: "var(--color-midnight-ink)",
                   overflow: "hidden",
@@ -193,7 +174,7 @@ export default function ProcessingModal({
             </div>
 
             {targetFormat && (
-              <span className="badge badge-neutral" style={{ flexShrink: 0, fontSize: "11px", fontWeight: 500 }}>
+              <span className="badge badge-neutral" style={{ flexShrink: 0, fontSize: "var(--text-caption)", fontWeight: 500 }}>
                 Ke {targetFormat.toUpperCase()}
               </span>
             )}
@@ -202,16 +183,17 @@ export default function ProcessingModal({
 
         {/* Progress & Status Section */}
         {status !== "failed" ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+            <p role="status" aria-live="polite">{message}</p>
             {/* Progress Header */}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span
                 style={{
-                  fontSize: "12.5px",
+                  fontSize: "var(--text-body-sm)",
                   color: "var(--color-graphite)",
                   display: "inline-flex",
                   alignItems: "center",
-                  gap: "5px",
+                  gap: "4px",
                 }}
               >
                 <Timer size={13} />
@@ -220,60 +202,63 @@ export default function ProcessingModal({
 
               <span
                 style={{
-                  fontSize: "13px",
+                  fontSize: "var(--text-body-sm)",
                   fontWeight: 500,
                   color: "var(--color-electric-blue)",
                 }}
               >
-                {Math.round(progress)}%
+                {progress === null ? "Memproses…" : `${progress}%`}
               </span>
             </div>
 
             {/* Progress Bar */}
-            <div className="progress-bar-track" style={{ height: "7px", borderRadius: "999px" }}>
+            <div className="progress-bar-track" role="progressbar" aria-label="Progres pemrosesan dokumen"
+              aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress ?? undefined}
+              aria-valuetext={progress === null ? "Persentase belum tersedia" : `${progress}%`}
+              style={{ height: "7px", borderRadius: "var(--radius-full)" }}>
               <div
-                className="progress-bar-fill"
+                className={`progress-bar-fill${progress === null ? " progress-bar-fill--indeterminate" : ""}`}
                 style={{
-                  width: `${progress}%`,
+                  width: progress === null ? "35%" : `${progress}%`,
                   background: "var(--color-electric-blue)",
                   transition: "width 0.4s ease",
-                  borderRadius: "999px",
+                  borderRadius: "var(--radius-full)",
                 }}
               />
             </div>
 
             {/* Dynamic Step Detail */}
-            <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "2px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", marginTop: "2px" }}>
               <Sparkles size={13} style={{ color: "var(--color-electric-blue)", flexShrink: 0 }} />
-              <span style={{ fontSize: "12.5px", color: "var(--color-graphite)" }}>
-                {detailText}
+              <span style={{ fontSize: "var(--text-body-sm)", color: "var(--color-graphite)" }}>
+                {progress === null ? "Persentase akan ditampilkan jika tersedia dari layanan." : "Persentase dilaporkan oleh layanan pemrosesan."}
               </span>
             </div>
           </div>
         ) : (
           /* Error Box */
           <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-            <div className="alert alert-error" style={{ fontSize: "12.5px" }}>
-              {error || "Terjadi kesalahan saat memproses konversi dokumen."}
+            <div role="alert" className="alert alert-error" style={{ fontSize: "var(--text-body-sm)" }}>
+              {error || message}
             </div>
 
             <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end", marginTop: "4px" }}>
-              {onClose && (
-                <button className="btn btn-secondary btn-sm" onClick={onClose}>
+              {close && (
+                <button className="btn btn-secondary btn-sm" onClick={close}>
                   Tutup
                 </button>
               )}
-              {onRetry && (
-                <button className="btn btn-primary btn-sm" onClick={onRetry}>
-                  <RefreshCw size={13} /> Coba Lagi
+              {(readFailure ? onRefresh : job?.status === "failed" && onRetry) && (
+                <button className="btn btn-primary btn-sm" onClick={readFailure ? refresh : onRetry}>
+                  <RefreshCw size={13} /> {readFailure ? "Periksa status lagi" : "Proses ulang"}
                 </button>
               )}
             </div>
           </div>
         )}
       </div>
-    </div>
+    </Modal>
   );
 
-  return createPortal(modalContent, document.body);
+  return modalContent;
 }
