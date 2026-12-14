@@ -5,14 +5,19 @@ import uuid
 from pathlib import Path
 from email.message import EmailMessage
 from app.core.config import settings
+from app.services.mail_templates import CONTENT, render_html, render_text
 
 
-def build_auth_mail(email: str, subject: str, url: str) -> EmailMessage:
+def build_auth_mail(email: str, purpose: str, url: str) -> EmailMessage:
+    """T-192: purpose is "verify" or "reset"; plain text plus branded HTML alternative."""
+    content = CONTENT[purpose]
+    site_url = settings.FRONTEND_URL.rstrip("/")
     message = EmailMessage()
     message["From"] = settings.MAIL_FROM
     message["To"] = email
-    message["Subject"] = subject
-    message.set_content(f"{subject}\n\nBuka tautan berikut:\n{url}\n\nJika Anda tidak meminta ini, abaikan email ini.")
+    message["Subject"] = content.subject
+    message.set_content(render_text(content, url, site_url))
+    message.add_alternative(render_html(content, url, site_url), subtype="html")
     return message
 
 
@@ -33,8 +38,8 @@ def _send_smtp(message: EmailMessage) -> None:
         smtp.send_message(message)
 
 
-def send_auth_mail(email: str, subject: str, url: str):
-    message = build_auth_mail(email, subject, url)
+def send_auth_mail(email: str, purpose: str, url: str):
+    message = build_auth_mail(email, purpose, url)
     if settings.MAIL_TRANSPORT == "local":
         if settings.APP_ENV.lower() != "development":
             raise RuntimeError("Kotak email lokal hanya tersedia di environment development.")

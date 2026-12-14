@@ -56,20 +56,20 @@ def test_starttls_runs_before_login_and_send(smtp, monkeypatch):
     monkeypatch.setattr(settings, "SMTP_SECURITY", "starttls")
     monkeypatch.setattr(settings, "SMTP_USERNAME", "synthetic-login@example.test")
     monkeypatch.setattr(settings, "SMTP_PASSWORD", "synthetic-key")
-    mail.send_auth_mail("user@example.test", "Verifikasi email SmartDoc", "https://example.test/auth/verify-email?token=x")
+    mail.send_auth_mail("user@example.test", "verify", "https://example.test/auth/verify-email?token=x")
     client = smtp[0]
     assert type(client) is FakeSMTP and (client.host, client.port) == ("smtp-relay.example.test", 587)
     assert client.calls == ["ehlo", "starttls", "ehlo", ("login", "synthetic-login@example.test", "synthetic-key"), "send", "quit"]
     message = client.sent[0]
     assert message["From"] == "SmartDoc <no-reply@example.test>" and message["To"] == "user@example.test"
-    assert "https://example.test/auth/verify-email?token=x" in message.get_content()
+    assert "https://example.test/auth/verify-email?token=x" in message.get_body(("plain",)).get_content()
 
 
 def test_ssl_uses_smtp_ssl_with_verified_context(smtp, monkeypatch):
     monkeypatch.setattr(settings, "SMTP_SECURITY", "ssl")
     monkeypatch.setattr(settings, "SMTP_USERNAME", "u@example.test")
     monkeypatch.setattr(settings, "SMTP_PASSWORD", "p")
-    mail.send_auth_mail("user@example.test", "Reset password SmartDoc", "https://example.test/r")
+    mail.send_auth_mail("user@example.test", "reset", "https://example.test/r")
     client = smtp[0]
     assert type(client) is FakeSMTPSSL and client.context is not None
     assert client.context.verify_mode.name == "CERT_REQUIRED" and client.context.check_hostname
@@ -80,7 +80,7 @@ def test_no_credentials_means_no_login(smtp, monkeypatch):
     monkeypatch.setattr(settings, "SMTP_SECURITY", "none")
     monkeypatch.setattr(settings, "SMTP_USERNAME", "")
     monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
-    mail.send_auth_mail("user@example.test", "Verifikasi email SmartDoc", "https://example.test/v")
+    mail.send_auth_mail("user@example.test", "verify", "https://example.test/v")
     assert smtp[0].calls == ["send", "quit"]
 
 
@@ -112,4 +112,4 @@ def test_local_transport_rejected_outside_development(monkeypatch):
     monkeypatch.setattr(settings, "MAIL_TRANSPORT", "local")
     monkeypatch.setattr(settings, "APP_ENV", "production")
     with pytest.raises(RuntimeError):
-        mail.send_auth_mail("user@example.test", "Verifikasi email SmartDoc", "https://example.test/v")
+        mail.send_auth_mail("user@example.test", "verify", "https://example.test/v")

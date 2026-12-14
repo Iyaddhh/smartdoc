@@ -253,6 +253,20 @@ Panel hasil tetap menjadi feedback utama processing: ukuran aktual, download, se
 - **Kompres banyak berkas.** Kompresi memiliki pilihan mode "Satu berkas" / "Banyak berkas" memakai tombol mode tools bersama (`aria-pressed`). Mode banyak memakai `FilePicker` multiple, daftar berkas dengan status (Menunggu/Memproses/Selesai/Gagal) berbentuk teks + ikon, tombol Mulai kompres dan Unduh semua (ZIP) setelah minimal satu berhasil. Daftar membungkus di 320px.
 - **Preset watermark.** Di atas pengaturan watermark: select berlabel "Preset" (opsi kosong = pengaturan manual), tombol Terapkan dan Hapus, serta form ringkas "Simpan sebagai preset" (input nama + tombol). Status sukses/error memakai live region; field mengikuti fields.css dan target 44px mobile.
 
+### Email autentikasi (T-192)
+
+Email verifikasi dan reset password dikirim sebagai `multipart/alternative`: bagian teks polos berisi isi yang sama dan HTML bermerek. HTML memakai layout tabel lebar maksimum 560px dengan CSS inline, latar `#f5f5f5`, kartu putih berborder `#e5e5e5` dan radius 12px, teks `#0a0a0a`/`#404040`, teks sekunder `#737373`, font Inter dengan fallback sistem, serta tombol utama hitam `#000000` berteks putih (tinggi sentuh minimal 44px). Tanpa gambar eksternal, pelacak, atau JavaScript; nama "SmartDoc" tampil sebagai teks.
+
+| Bagian | Verifikasi email | Reset password |
+| --- | --- | --- |
+| Subjek | Verifikasi email akun SmartDoc Anda | Atur ulang password SmartDoc |
+| Judul | Verifikasi alamat email Anda | Permintaan atur ulang password |
+| Isi | Terima kasih telah mendaftar; tombol mengaktifkan akun | Ada permintaan atur ulang password untuk akun yang memakai alamat ini |
+| Tombol | Verifikasi email | Atur ulang password |
+| Keamanan | Bila tidak merasa mendaftar, abaikan; akun tidak aktif tanpa verifikasi | Bila tidak meminta, abaikan; password tidak berubah |
+
+Semua email menyebut masa berlaku tautan 30 menit dan sekali pakai, menampilkan URL lengkap sebagai cadangan bila tombol tidak berfungsi, dan footer "Email ini dikirim otomatis oleh SmartDoc. Mohon tidak membalas email ini." dengan tautan situs dari `FRONTEND_URL`. URL dan alamat di-escape pada HTML; isi tidak memuat token selain di dalam tautan.
+
 ## Batas dan verifikasi desain
 
 ### Navigasi halaman autentikasi

@@ -87,10 +87,9 @@ async def send_action(db, user, purpose):
     db.add(AuthActionToken(id=uuid.uuid4(), user_id=user.id, purpose=purpose, token_hash=digest(raw),
                            expires_at=utc_now() + timedelta(minutes=30)))
     route = "verify-email" if purpose == "verify" else "reset-password"
-    subject = "Verifikasi email SmartDoc" if purpose == "verify" else "Reset password SmartDoc"
     url = f"{settings.FRONTEND_URL.rstrip('/')}/auth/{route}?{urlencode({'token': raw})}"
     try:
-        await asyncio.to_thread(send_auth_mail, user.email, subject, url)
+        await asyncio.to_thread(send_auth_mail, user.email, purpose, url)
     except Exception as error:
         await db.rollback()
         logger.warning("Auth email delivery failed: {}", type(error).__name__)
