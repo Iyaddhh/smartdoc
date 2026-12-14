@@ -12,6 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.auth_cookies import ACCESS_COOKIE, REFRESH_COOKIE, clear_cookies, digest, issue_csrf, require_csrf
 from app.core.config import settings
+from app.core.logger import logger
 from app.core.datetime_utils import utc_now
 from app.core.limiter import limiter
 from app.core.client_ip import client_ip
@@ -92,7 +93,8 @@ async def send_action(db, user, purpose):
         await asyncio.to_thread(send_auth_mail, user.email, subject, url)
     except Exception as error:
         await db.rollback()
-        raise HTTPException(503, "Email belum dapat dikirim. Pastikan layanan email lokal berjalan.") from error
+        logger.warning("Auth email delivery failed: {}", type(error).__name__)
+        raise HTTPException(503, "Email belum dapat dikirim. Coba lagi beberapa saat lagi.") from error
 
 
 @router.get("/csrf")

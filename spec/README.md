@@ -129,7 +129,7 @@ Pada terminal terpisah dari `smartdoc-backend`:
 
 `MAIL_TRANSPORT=local` merupakan default development. Email verifikasi/reset disimpan dalam direktori `.local-mail` yang diabaikan Git dan dibuka melalui loopback port 8025. Email tidak dikirim ke layanan eksternal. Local delivery ditolak di luar `APP_ENV=development`.
 
-Lokasi outbox adalah `.local-mail` pada parent dari storage root yang sudah di-resolve; default native menempatkannya di direktori backend. Opsi `MAIL_TRANSPORT=smtp` juga tersedia dengan `SMTP_HOST`, `SMTP_PORT`, dan `MAIL_FROM`, tetapi implementasi belum memakai SMTP authentication atau STARTTLS. Compose tidak menyediakan mail service; konfigurasi email perlu disiapkan terpisah sebelum registrasi/verifikasi melalui container. Ketentuan deployment ada di [security.md](security.md).
+Lokasi outbox adalah `.local-mail` pada parent dari storage root yang sudah di-resolve; default native menempatkannya di direktori backend. Opsi `MAIL_TRANSPORT=smtp` memakai `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY` (`none`/`starttls`/`ssl`), `SMTP_USERNAME`, `SMTP_PASSWORD` dan `MAIL_FROM`. Kredensial hanya dikirim melalui koneksi terenkripsi dan production wajib terenkripsi (T-191). Production memakai Brevo: host `smtp-relay.brevo.com`, port `587`, `SMTP_SECURITY=starttls`, login SMTP Brevo dan SMTP key sebagai password, pengirim `SmartDoc <no-reply@iyaddhh.tech>`. Compose tidak menyediakan mail service; konfigurasi email perlu disiapkan terpisah sebelum registrasi/verifikasi melalui container. Ketentuan deployment ada di [security.md](security.md).
 
 ### 4. Frontend
 
@@ -272,7 +272,7 @@ Environment Variables `API_INTERNAL_URL=https://api.smartdoc.iyaddhh.tech` dan `
 - `/health` dan `/ready` publik membalas 200 (`env: production`); migration 001–023 diterapkan pada database baru. Melalui Vercel, halaman utama, `/konversi`, `/api/auth/csrf` dan `/api/auth/google/config` membalas 200 dari backend VM.
 - Upload sintetis melalui Vercel external rewrite: kompresi Guest PPTX 20 MB selesai (HTTP 200, hasil terbuka); request 30, 60 dan 100 MiB mencapai backend (401 tanpa login). Request 103 MiB ditolak 413 oleh Caddy secara langsung, tetapi Vercel menampilkannya sebagai 502 `ROUTER_EXTERNAL_TARGET_CONNECTION_ERROR`; validasi frontend mencegah kasus ini pada alur normal.
 - Belum diverifikasi: kompresi PPTX User 100 MB sampai selesai dengan akun login, beban/konkurensi pada VM, dan domain `smartdoc.iyaddhh.tech` sebelum CNAME aktif.
-- Keterbatasan aktif: registrasi/reset password memerlukan transport email production (Brevo belum dikonfigurasi; transport `local` ditolak di luar development), login Google dibatasi development/loopback, dan rate limit memakai IP klien dari header Vercel/Caddy (T-190) yang dapat dipalsukan oleh pemanggil langsung `api.smartdoc` untuk menghindari batas per IP.
+- Keterbatasan aktif: email production memakai Brevo sejak T-191 setelah SMTP key diisi di `.env` VM, login Google dibatasi development/loopback, dan rate limit memakai IP klien dari header Vercel/Caddy (T-190) yang dapat dipalsukan oleh pemanggil langsung `api.smartdoc` untuk menghindari batas per IP.
 
 ## Konfigurasi pemrosesan
 
@@ -310,7 +310,9 @@ Environment Variables `API_INTERNAL_URL=https://api.smartdoc.iyaddhh.tech` dan `
 | `TRUST_PROXY` | Baca header IP klien dari proxy tepercaya untuk rate limit dan throttle login (aktif di production) | `false` |
 | `TRUSTED_PROXY_CIDRS` | Peer yang boleh mengirim header forwarding, dipisah koma | `127.0.0.1/32,::1/128,172.16.0.0/12` |
 | `MAIL_TRANSPORT` / `MAIL_FROM` | Transport dan sender email | `local` / sender lokal sesuai contoh environment |
-| `SMTP_HOST` / `SMTP_PORT` | Relay SMTP dasar; tanpa login/STARTTLS pada implementasi saat ini | `127.0.0.1` / `1025` |
+| `SMTP_HOST` / `SMTP_PORT` | Relay SMTP | `127.0.0.1` / `1025` |
+| `SMTP_SECURITY` | `none`, `starttls` atau `ssl`; production tidak boleh `none` | `none` |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | Login relay SMTP; keduanya wajib bersama dan hanya dengan `starttls`/`ssl`. Password adalah secret backend | kosong |
 | `MAX_UPLOAD_FILES` | Batas jumlah input | `50` |
 | `MAX_TOTAL_IMAGE_PIXELS` | Aggregate pixel budget terkait rendering/konversi | `100000000` |
 | `MAX_PDF_PAGE_EDGE_POINTS` | Maksimum sisi halaman PDF | `2400` |

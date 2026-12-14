@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     GOOGLE_REDIRECT_URI: str = ""
     SMTP_HOST: str = "127.0.0.1"
     SMTP_PORT: int = 1025
+    SMTP_SECURITY: Literal["none", "starttls", "ssl"] = "none"
+    SMTP_USERNAME: str = Field(default="", repr=False)
+    SMTP_PASSWORD: str = Field(default="", repr=False)
+    SMTP_TIMEOUT_SECONDS: float = Field(default=15, gt=0, le=120)
     MAIL_FROM: str = "SmartDoc <noreply@smartdoc.local>"
     MAIL_TRANSPORT: Literal["local", "smtp"] = "local"
     STORAGE_PATH: str = "./storage"
@@ -99,6 +103,18 @@ class Settings(BaseSettings):
         )
         if any(guest > user for guest, user in pairs):
             raise ValueError("Batas Guest tidak boleh melebihi batas User yang setara.")
+        return self
+
+    @model_validator(mode="after")
+    def validate_mail_transport(self):
+        """T-191: never send SMTP credentials in clear text; production SMTP must be encrypted."""
+        if bool(self.SMTP_USERNAME) != bool(self.SMTP_PASSWORD):
+            raise ValueError("SMTP_USERNAME dan SMTP_PASSWORD harus diisi bersamaan.")
+        if self.SMTP_USERNAME and self.SMTP_SECURITY == "none":
+            raise ValueError("Login SMTP memerlukan SMTP_SECURITY=starttls atau ssl.")
+        if (self.MAIL_TRANSPORT == "smtp" and self.APP_ENV.lower() == "production"
+                and self.SMTP_SECURITY == "none"):
+            raise ValueError("SMTP production memerlukan SMTP_SECURITY=starttls atau ssl.")
         return self
 
     @model_validator(mode="after")
