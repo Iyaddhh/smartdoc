@@ -488,9 +488,11 @@ Keputusan pengguna 2 Desember 2026: kerjakan MVP keempat fitur pembeda akun. Bat
 Keputusan pengguna 29 Desember 2026: perbaiki dua temuan tinggi dari audit auth, tanpa rilis.
 
 - [x] T-194: Cegah pengambilalihan akun sebelum verifikasi; FR-03 dan security. Registrasi tanpa password, password dibuat di halaman verifikasi, reset menandai email verified. Tanpa migration (`hashed_password` sudah nullable). AC mengikuti FR-03. Verifikasi: backend auth tests termasuk skenario dua pendaftar, frontend tests, typecheck, lint, build, alur browser sintetis. Rilis: frontend dan backend harus dirilis bersamaan.
-  Verifikasi 29 Desember 2026: skenario dua pendaftar, konfirmasi berbeda dan reset akun pending lulus; frontend 62 tests, typecheck dan lint 0 error/12 warnings; browser 375px (backend/database disposable) daftar, verifikasi membuat password, onboarding dan login ulang lulus. Backend penuh 541 passed, 3 warnings. Belum dirilis; frontend dan backend harus dirilis bersamaan.
+  Verifikasi 29 Desember 2026: skenario dua pendaftar, konfirmasi berbeda dan reset akun pending lulus; frontend 62 tests, typecheck dan lint 0 error/12 warnings; browser 375px (backend/database disposable) daftar, verifikasi membuat password, onboarding dan login ulang lulus. Backend penuh 541 passed, 3 warnings. 
 - [x] T-195: Batasi tebak password per akun; FR-03, security dan ARCHITECTURE. AC mengikuti FR-03. Verifikasi: unit/integration tests dengan IP berganti, reset hitungan, kapasitas, dan backend suite.
   Verifikasi 29 Desember 2026: IP berganti tetap berhenti sesudah 10 kegagalan (termasuk portal Admin), email tidak terdaftar sama, reset dan login benar menghapus hitungan, kapasitas membuang entri terlama. Backend penuh 541 passed, 3 warnings. Belum dirilis.
+
+Rilis 29 Desember 2026 atas persetujuan pengguna (T-193, T-194, T-195): `main` di-fast-forward ke `a27cb21`, Vercel Production sukses, backend di VM dibangun ulang dan healthy. Jumlah akun (3), hasil tersimpan (2) dan migration `023_tool_presets` sama sebelum dan sesudah. Production: `/ready` 200, register dengan password 422, verify-email tanpa password 422, dan login gagal dengan header IP berganti dibatasi 429 sesudah 10 kali (memakai email sintetis `.invalid`; percobaan ini tercatat di audit Admin). Daftar-verifikasi penuh dengan inbox nyata belum dicoba.
 
 ## Bukti penyelesaian
 
