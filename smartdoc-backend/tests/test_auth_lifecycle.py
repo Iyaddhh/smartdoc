@@ -262,8 +262,9 @@ async def test_action_token_is_single_use_under_concurrent_requests(accounts, pu
             await browser.get("/api/auth/csrf")
         path = "/api/auth/verify-email" if purpose == "verify" else "/api/auth/reset-password"
         body = {"token": token}
-        if purpose == "reset":
-            body["password"] = "concurrent-new-password"
+        body["password"] = "concurrent-new-password"
+        if purpose == "verify":
+            body["confirm_password"] = "concurrent-new-password"
         async with AsyncSessionLocal() as guard:
             await guard.execute(select(User).where(User.id == owner.id).with_for_update())
             tasks = [asyncio.create_task(mutate(browser, path, body)) for browser in (a, b)]

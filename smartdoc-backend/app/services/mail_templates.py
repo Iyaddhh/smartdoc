@@ -18,7 +18,7 @@ CONTENT = {
     "verify": AuthMailContent(
         subject="Verifikasi email akun SmartDoc Anda",
         heading="Verifikasi alamat email Anda",
-        intro="Terima kasih telah mendaftar di SmartDoc. Klik tombol di bawah untuk memverifikasi alamat email ini dan mengaktifkan akun Anda.",
+        intro="Terima kasih telah mendaftar di SmartDoc. Klik tombol di bawah untuk memverifikasi alamat email ini dan membuat password akun Anda.",
         button="Verifikasi email",
         safety="Jika Anda tidak merasa mendaftar di SmartDoc, abaikan email ini. Akun tidak akan aktif tanpa verifikasi.",
     ),

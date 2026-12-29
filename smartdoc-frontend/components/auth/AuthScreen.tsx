@@ -71,7 +71,7 @@ export default function AuthScreen({ mode, role = "user" }: { mode: Mode; role?:
 
   const needsEmail = ["login", "register", "forgot-password", "check-email"].includes(mode);
   const creatingPassword = mode === "onboarding" && user?.role === "user" && user.needs_password === true;
-  const needsPassword = ["login", "register", "reset-password"].includes(mode) || creatingPassword;
+  const needsPassword = ["login", "verify-email", "reset-password"].includes(mode) || creatingPassword;
   const editingProfile = mode === "onboarding" && !!user?.onboarding_complete;
   const Container = editingProfile ? "section" : "main";
   if (mode === "onboarding" && !isLoading && authErrorStatus) {
@@ -86,7 +86,8 @@ export default function AuthScreen({ mode, role = "user" }: { mode: Mode; role?:
       <Link className="landing-brand" href={editingProfile && user ? getHomePath(user.role) : "/"}><Sparkles size={18} aria-hidden="true" />SmartDoc</Link>
       <PageHeading {...(mode === "onboarding" && user?.onboarding_complete ? { title: user.role === "admin" ? "Profil admin" : "Profil & pengaturan", description: "Kelola nama tampilan akun Anda." } : mode === "login" && role === "admin" ? { title: "Masuk sebagai", accent: "admin" } : headings[mode])} />
       {mode === "check-email" && <p role="status">Jika alamat email memenuhi syarat, instruksi verifikasi akan dikirim. Periksa kotak masuk dan folder spam Anda. Belum menerima email? Kirim ulang di bawah.</p>}
-      {mode === "verify-email" && <p>Konfirmasikan email untuk masuk dan melengkapi profil Anda.</p>}
+      {mode === "register" && <p>Kami kirim tautan ke email Anda. Password dibuat setelah tautan dibuka.</p>}
+      {mode === "verify-email" && <p>Buat password untuk mengaktifkan akun, lalu lengkapi profil Anda.</p>}
       {mode === "reset-password" && message ? <SuccessNotice title={message}><p>Gunakan password baru untuk masuk kembali.</p><Link className="ui-button ui-button--primary" href="/login">Masuk ke akun</Link></SuccessNotice> : <form method="post" onSubmit={submit} className="workspace-form" aria-busy={busy}>
         {needsEmail && <label>Email<TextField type="email" name="email" placeholder="nama@email.com" autoComplete="email" required disabled={busy} /></label>}
         {mode === "onboarding" && <>
@@ -95,13 +96,13 @@ export default function AuthScreen({ mode, role = "user" }: { mode: Mode; role?:
         </>}
         {creatingPassword && <p>Buat password SmartDoc untuk masuk menggunakan email Anda. Anda juga tetap bisa masuk dengan Google.</p>}
         {needsPassword && <label>{creatingPassword ? "Buat password SmartDoc" : "Password"}<TextField type="password" name="password" placeholder={mode === "login" ? "Masukkan password" : "Minimal 8 karakter"} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={8} maxLength={72} disabled={busy} /></label>}
-        {(mode === "register" || creatingPassword) && <label>Konfirmasi password<TextField type="password" name="confirm_password" placeholder="Ulangi password Anda" required maxLength={72} autoComplete="new-password" disabled={busy} /></label>}
+        {(mode === "verify-email" || creatingPassword) && <label>Konfirmasi password<TextField type="password" name="confirm_password" placeholder="Ulangi password Anda" required maxLength={72} autoComplete="new-password" disabled={busy} /></label>}
         {mode === "register" && <label className="check-label"><input type="checkbox" name="accept_terms" required disabled={busy} />Saya menyetujui <Link href="/terms">ketentuan penggunaan lokal</Link>.</label>}
         {mode === "login" && <div className={styles.loginOptions}>
           <label className="check-label"><input type="checkbox" name="remember_me" disabled={busy} />Ingat saya selama 30 hari</label>
           <Link href="/auth/forgot-password">Lupa password?</Link>
         </div>}
-        <button type="submit" className="ui-button ui-button--primary" disabled={busy || isLoading}>{busy ? "Memproses…" : isLoading ? "Memuat sesi…" : mode === "login" ? "Masuk" : mode === "register" ? "Daftar" : mode === "onboarding" ? "Simpan profil" : mode === "verify-email" ? "Verifikasi dan masuk" : mode === "reset-password" ? "Simpan password" : "Kirim email"}</button>
+        <button type="submit" className="ui-button ui-button--primary" disabled={busy || isLoading}>{busy ? "Memproses…" : isLoading ? "Memuat sesi…" : mode === "login" ? "Masuk" : mode === "register" ? "Daftar" : mode === "onboarding" ? "Simpan profil" : mode === "verify-email" ? "Simpan password dan masuk" : mode === "reset-password" ? "Simpan password" : "Kirim email"}</button>
       </form>}
       {error && <p role="alert" className="guest-error">{error}</p>}
       {message && mode !== "reset-password" && <SuccessNotice title="Periksa email Anda"><p>{message}</p></SuccessNotice>}

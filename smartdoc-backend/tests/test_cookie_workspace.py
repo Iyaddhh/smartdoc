@@ -252,19 +252,20 @@ async def test_registration_verification_and_reset(accounts):
     _, sent = accounts
     email = uuid.uuid4().hex+"@example.com"
     async with await client() as c:
-        response = await mutate(c,"/api/auth/register",{"email":email,"password":"test-password","confirm_password":"test-password","accept_terms":True})
+        response = await mutate(c,"/api/auth/register",{"email":email,"accept_terms":True})
         assert response.status_code == 201
         token = parse_qs(urlparse(sent[-1][2]).query)["token"][0]
         async with AsyncSessionLocal() as db:
             action = (await db.execute(select(AuthActionToken).where(AuthActionToken.purpose=="verify").order_by(AuthActionToken.expires_at.desc()))).scalars().first()
             assert action.token_hash != token and len(action.token_hash)==64
-        assert (await mutate(c,"/api/auth/login",{"email":email,"password":"test-password"})).status_code == 403
-        response = await mutate(c,"/api/auth/verify-email",{"token":token})
+        assert (await mutate(c,"/api/auth/login",{"email":email,"password":"test-password"})).status_code == 401
+        chosen = {"token":token,"password":"test-password","confirm_password":"test-password"}
+        response = await mutate(c,"/api/auth/verify-email",chosen)
         assert response.status_code==200
         assert "access_token" not in response.text
         assert any("smartdoc_access=" in header and "HttpOnly" in header for header in response.headers.get_list("set-cookie"))
         assert (await c.get("/api/auth/me")).status_code==200
-        assert (await mutate(c,"/api/auth/verify-email",{"token":token})).status_code==400
+        assert (await mutate(c,"/api/auth/verify-email",chosen)).status_code==400
         assert (await mutate(c,"/api/auth/profile",{"display_name":"Nama saya","timezone":"Asia/Jakarta"},method="PATCH")).status_code==200
         assert (await mutate(c,"/api/auth/forgot-password",{"email":email})).status_code==200
         reset = parse_qs(urlparse(sent[-1][2]).query)["token"][0]

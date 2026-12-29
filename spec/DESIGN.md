@@ -277,6 +277,10 @@ Email verifikasi dan reset password dikirim sebagai `multipart/alternative`: bag
 
 Semua email menyebut masa berlaku tautan 30 menit dan sekali pakai, menampilkan URL lengkap sebagai cadangan bila tombol tidak berfungsi, dan footer "Email ini dikirim otomatis oleh SmartDoc. Mohon tidak membalas email ini." dengan tautan situs dari `FRONTEND_URL`. URL dan alamat di-escape pada HTML; isi tidak memuat token selain di dalam tautan.
 
+### Registrasi tanpa password (T-194)
+
+Form Daftar berisi email dan persetujuan. Halaman tautan verifikasi berisi Password, Konfirmasi password dan tombol "Simpan password dan masuk", memakai field, state error dan target sentuh yang sama dengan reset password. Teks halaman dan email menjelaskan bahwa password dibuat setelah tautan dibuka.
+
 ## Batas dan verifikasi desain
 
 ### Navigasi halaman autentikasi

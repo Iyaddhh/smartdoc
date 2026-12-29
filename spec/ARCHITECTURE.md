@@ -218,7 +218,7 @@ Frontend memakai components/support bersama untuk list/detail dengan prop role, 
 
 Migration 013_security_audit memperluas tabel admin_audit: actor_id/target_id nullable untuk event anonim, outcome/code/request_id, serta before_state/after_state JSONB whitelist status aktif/kuota/jumlah sesi dicabut. Kolom action legacy tetap didukung serializer; tidak mengarang before-state historis. Indeks waktu, aktor, target dan aksi/outcome mendukung filter. Event keberhasilan dibuat sebelum commit akun/sesi; event gagal ditulis terpisah sesudah rollback request. Middleware hanya mencatat login password dan error API Admin, tanpa membaca body/query/header credentials. API GET /api/admin/audit menerima page, since/until (ISO waktu berzona), actor_id/target_id (UUID), action (allowlist), outcome (success/failure); interval terbalik ditolak 422. Respons menambahkan outcome, code, request_id, before, after; metadata lama is_active/storage_quota_mb tetap kompatibel.
 
-Login memakai app/core/login_throttle.py untuk reserve counter per pasangan email/IP sebelum password verification, lintas portal. Tidak memakai session/JWT sebagai identitas limit login. Dummy bcrypt disimpan konstan dengan cost yang sama dengan hash default; tidak membuat hash setiap request. Rincian batas/retensi dan keterbatasan deployment ada di security.md. Frontend next.config.ts menerapkan header halaman dan pengecualian SAMEORIGIN untuk API preview; source CSP/headers terpusat pada lib/security-headers.ts.
+Login memakai app/core/login_throttle.py untuk reserve counter per pasangan email/IP sebelum password verification, lintas portal. Instance kedua `account_throttle` menghitung per email tanpa IP (10 per 15 menit, T-195); hitungan dihapus setelah password benar atau reset password, dan entri terlama dibuang bila kapasitas penuh agar banjir email acak tidak mengunci semua login. Tidak memakai session/JWT sebagai identitas limit login. Dummy bcrypt disimpan konstan dengan cost yang sama dengan hash default; tidak membuat hash setiap request. Rincian batas/retensi dan keterbatasan deployment ada di security.md. Frontend next.config.ts menerapkan header halaman dan pengecualian SAMEORIGIN untuk API preview; source CSP/headers terpusat pada lib/security-headers.ts.
 
 `PATCH /api/admin/users/{user_id}` menerima `{is_active, expected: {is_active}}` (kuota dihapus pada migration 022); kedua objek menolak extra fields. Snapshot wajib diperiksa setelah `lock_account` dan sebelum mutasi akun/sesi. Perbedaan menghasilkan 409 tanpa perubahan akun/sesi atau event keberhasilan; middleware P2 mencatat event kegagalan terpisah. Payload tanpa snapshot 422. Frontend menyimpan draft status secara terpisah dari snapshot server, memblokir submit ulang snapshot konflik, dan memakai snapshot baru hanya setelah GET ulang sukses. Session revocation serta audit keberhasilan tetap satu transaksi ketika perubahan diterima.
 
@@ -322,9 +322,9 @@ Settings menambahkan GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET/GOOGLE_REDIRECT_URI (
 
 | Operasi | Payload atau aturan |
 | --- | --- |
-| Register | email, password minimal 8 karakter/maksimal 72 byte UTF-8, confirm_password, accept_terms; extra fields ditolak |
+| Register | email, accept_terms; extra fields (termasuk password) ditolak |
 | Login User/Admin | email, password, remember_me default false; JSON, bukan OAuth form; hanya portal dengan role sesuai |
-| Verify email | token; verifikasi menghasilkan profil dan session cookies |
+| Verify email | token, password minimal 8 karakter/maksimal 72 byte UTF-8, confirm_password; password ditetapkan dan menghasilkan profil serta session cookies |
 | Forgot/resend | email; respons generik untuk membatasi informasi keberadaan akun |
 | Reset password | token dan password baru; konfirmasi password tidak merupakan field schema backend |
 | Profile | display_name 1–100 karakter setelah aturan trim dan timezone literal Asia/Jakarta (default jika tidak dikirim); nilai lain ditolak 422; sekaligus menandai onboarding selesai |

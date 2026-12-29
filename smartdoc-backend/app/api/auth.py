@@ -16,7 +16,7 @@ from app.core.logger import logger
 from app.core.datetime_utils import utc_now
 from app.core.limiter import limiter
 from app.core.client_ip import client_ip
-from app.core.login_throttle import login_throttle
+from app.core.login_throttle import account_throttle, login_throttle
 from app.services.security_audit import record
 from app.core.response import ok_response
 from app.core.security import decode_access_token, get_current_user, hash_password, oauth2_scheme, verify_password
@@ -44,9 +44,8 @@ class PasswordInput(Input):
         return value
 
 
-class RegisterRequest(PasswordInput):
+class RegisterRequest(Input):
     email: EmailStr
-    confirm_password: str
     accept_terms: bool
 
 
@@ -61,12 +60,12 @@ class EmailRequest(Input):
     email: str = Field(min_length=3, max_length=254)
 
 
-class TokenRequest(Input):
-    token: str = Field(min_length=20, max_length=200)
-
-
 class ResetRequest(PasswordInput):
     token: str = Field(min_length=20, max_length=200)
+
+
+class VerifyRequest(ResetRequest):
+    confirm_password: str = Field(max_length=256)
 
 
 class ProfileRequest(Input):
@@ -106,13 +105,14 @@ async def csrf(request: Request):
 @router.post("/register", status_code=201, dependencies=[Depends(require_csrf)])
 @limiter.limit("5/minute")
 async def register(request: Request, body: RegisterRequest, db: AsyncSession = Depends(get_db)):
-    if body.password != body.confirm_password or not body.accept_terms:
-        raise HTTPException(422, "Konfirmasi password dan persetujuan syarat diperlukan.")
+    if not body.accept_terms:
+        raise HTTPException(422, "Persetujuan syarat diperlukan.")
     email = str(body.email).lower()
     existing = (await db.execute(select(User).where(func.lower(User.email) == email))).scalar_one_or_none()
     if not existing:
+        # T-194: no password until the inbox owner sets one through the verification link.
         user = User(id=uuid.uuid4(), username="user_" + uuid.uuid4().hex[:20], email=email,
-                    hashed_password=await asyncio.to_thread(hash_password, body.password), role="user",
+                    hashed_password=None, role="user",
                     is_active=True, email_verified=False, token_version=0)
         db.add(user)
         try:
@@ -129,6 +129,7 @@ _DUMMY_PASSWORD_HASH = "$2b$12$7YKdR9NBtWOFJkSzUY29QO40u8ui25s/xX.BTesWFOMEKa.S6
 
 async def authenticate(body, db, role, request):
     login_throttle.reserve(str(body.email), client_ip(request))
+    account_throttle.reserve(str(body.email))
     user = (await db.execute(select(User).where(func.lower(User.email) == str(body.email).lower().strip())
                             .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
     usable = len(body.password.encode()) <= 72 and bool(user) and bool(user.hashed_password)
@@ -137,6 +138,7 @@ async def authenticate(body, db, role, request):
     valid = usable and checked
     if not valid:
         raise HTTPException(401, "Email atau password salah.")
+    account_throttle.clear(str(body.email))
     if not user.is_active or user.role != role:
         request.state.audit_code = "ACCOUNT_UNAVAILABLE"
         raise HTTPException(403, "Akun tidak aktif atau halaman login tidak sesuai role.")
@@ -294,9 +296,13 @@ async def consume_action(db, raw, purpose):
 
 @router.post("/verify-email", dependencies=[Depends(require_csrf)])
 @limiter.limit("10/minute")
-async def verify_email(request: Request, body: TokenRequest, db: AsyncSession = Depends(get_db)):
+async def verify_email(request: Request, body: VerifyRequest, db: AsyncSession = Depends(get_db)):
+    if body.password != body.confirm_password:
+        raise HTTPException(422, "Konfirmasi password tidak sama.")
     user = await consume_action(db, body.token, "verify")
+    user.hashed_password = await asyncio.to_thread(hash_password, body.password)
     user.email_verified = True
+    await revoke_account_sessions(db, user)
     session, raw = create_session(db, user)
     await db.commit()
     response = ok_response(data=profile(user), message="Email berhasil diverifikasi.")
@@ -309,8 +315,10 @@ async def verify_email(request: Request, body: TokenRequest, db: AsyncSession = 
 async def reset_password(request: Request, body: ResetRequest, db: AsyncSession = Depends(get_db)):
     user = await consume_action(db, body.token, "reset")
     user.hashed_password = await asyncio.to_thread(hash_password, body.password)
+    user.email_verified = True  # The reset link proves ownership of the inbox.
     await revoke_account_sessions(db, user)
     await db.commit()
+    account_throttle.clear(user.email)
     response = ok_response(message="Password diperbarui. Silakan masuk kembali.")
     clear_cookies(response)
     return response

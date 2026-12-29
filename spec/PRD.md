@@ -92,13 +92,14 @@ Atur halaman PDF dan Nomor halaman juga tersedia untuk User/Customer pada `/orga
 ### FR-03 — Autentikasi dan sesi
 
 - Login email/password menggunakan portal terpisah untuk User dan Admin. Navigasi publik tidak mempromosikan URL login Admin.
-- Registrasi mewajibkan konfirmasi password dan persetujuan local testing terms; field role tidak dapat digunakan untuk membuat Admin.
+- Registrasi hanya meminta email dan persetujuan local testing terms; field role tidak dapat digunakan untuk membuat Admin. Password beserta konfirmasinya dibuat pada halaman tautan verifikasi, oleh pemegang inbox (T-194). AC: password yang dikirim sebelum email terbukti dimiliki tidak pernah menjadi password akun; akun belum verified lama mendapat password baru saat verifikasi; reset password sekaligus menandai email verified.
 - Link verifikasi dan reset password sekali pakai, kedaluwarsa dalam 30 menit, dan disimpan dalam bentuk hash.
 - Verifikasi membuat sesi dan dilanjutkan ke onboarding tanpa login kedua. Onboarding mengumpulkan display name; zona waktu seluruh akun ditetapkan Asia/Jakarta (UTC+07:00) dan tidak dapat diubah.
 - Access JWT default 15 menit; refresh token default 7 hari atau 30 hari dengan Remember me. Refresh token dirotasi secara atomik, memiliki absolute expiry, dan disimpan sebagai hash.
 - Penggunaan ulang refresh token yang sudah dicabut membatalkan sesi akun. Logout dan reset password mencabut akses seluruh perangkat.
 - Browser menggunakan HttpOnly cookies serta pemeriksaan CSRF yang terikat pada sesi; login dan registrasi menggunakan pre-session binding. AuthContext menyimpan profil, bukan raw token. Token localStorage lama dibersihkan.
 - Cookie CSRF lama setelah restart/pergantian mode tidak boleh menghalangi login atau pemulihan refresh yang masih valid. Client memperbarui CSRF sebelum mutation auth, tetap menolak origin/token tidak sah dan tidak mengirim mutation bila pembaruan token gagal. Tidak meminta pengguna menghapus cookies atau mengubah password untuk kondisi tersebut.
+- Percobaan login gagal dibatasi per alamat email, tidak bergantung pada IP pengirim: maksimum 10 per 15 menit (T-195). AC: mengganti header/IP tidak memberi kuota baru; email terdaftar dan tidak terdaftar diperlakukan sama; login berhasil atau reset password menghapus hitungan.
 - Role dan status akun diperiksa melalui database. Bearer authentication tetap didukung untuk client internal dan pengujian.
 - Milestone pematangan auth mewajibkan JWT cookie/Bearer memiliki session ID, issuer/audience dan penanda access token yang valid. Sessionless JWT lama ditolak; client internal harus memakai token dari sesi yang tercatat. Akun belum verified, sesi dicabut/kedaluwarsa, dan token_version lama ditolak.
 - Logout dengan refresh token yang dikenal dan belum kedaluwarsa mencabut seluruh sesi, termasuk jika token baru saja dirotasi. Tanpa bukti sesi tersebut, respons hanya menyatakan cookie browser dibersihkan. Refresh/logout/reset/suspend memakai account lock yang konsisten; akses yang sudah dicabut tidak dipulihkan oleh refresh bersamaan.
