@@ -25,7 +25,7 @@
 .card textarea { min-height: 130px; }
 .card fieldset { min-width: 0; border: 0; padding: 0; display: grid; gap: var(--spacing-16); }
 @media (max-width: 768px) { .card button { min-height: 44px; } }
-@media (max-width: 640px) { .bubble { max-width: 94%; padding: var(--spacing-12); } .sendLabel { display: none; } .send.send { width: 44px; padding-inline: 0; } }
+@media (max-width: 640px) { .bubble { max-width: 94%; padding: var(--spacing-12); } .stack { gap: var(--spacing-16); } .row:global(.admin-page-heading) { flex-direction: column; align-items: flex-start; } .sendLabel { display: none; } .send.send { width: 44px; padding-inline: 0; } }
 .statusTodo { background: var(--color-paper-mist); color: var(--color-steel); border-color: var(--color-ash); }
 .statusReview { background: var(--color-yellow-tint); color: var(--clr-warning); border-color: var(--color-ash); }
 .createModal[open] { display: flex; align-items: center; justify-content: center; }

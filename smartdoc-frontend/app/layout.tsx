@@ -4,6 +4,7 @@ import "./globals.css";
 import "./workspace.css";
 import "./fields.css";
 import "./page-layouts.css";
+import "./mobile.css";
 import { AuthProvider } from "@/lib/AuthContext";
 import ToastContainer from "@/components/Toast";
 

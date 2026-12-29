@@ -53,12 +53,12 @@ interface Props {
 }
 
 export default function HistoryTable({ isAllSelected, isSomeSelected, toggleSelectAll, activeTab, filteredDocs, selectedIds, toggleSelect, renaming, renameValue, setRenameValue, handleRenameSubmit, setRenaming, formatDate, handleRenameStart, handleDelete, deletingId, page, totalPages, totalItems, pageSize, loading, handlePageChange, handlePageSizeChange }: Props) {
-  return (<div className="table-wrapper animate-fade-in">
-    <table>
-      <thead>
-        <tr>
-          <th style={{ width: "42px", textAlign: "center" }}>
-            <input
+  return (<div className={`table-wrapper animate-fade-in ${styles.historyList}`}>
+    <table role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader" style={{ width: "42px", textAlign: "center" }}>
+            <label className={styles.checkTarget}><input
               type="checkbox"
               checked={isAllSelected}
               ref={(input) => {
@@ -69,21 +69,22 @@ export default function HistoryTable({ isAllSelected, isSomeSelected, toggleSele
               onChange={toggleSelectAll}
               className={styles.checkbox16}
               title={isAllSelected ? "Batal pilih semua" : "Pilih semua dokumen pada halaman ini"}
-            />
+              aria-label="Pilih semua dokumen pada halaman ini"
+            /><span className="mobile-only">Pilih semua</span></label>
           </th>
-          <th>Nama Dokumen</th>
-          {activeTab === "" && <th>Kategori</th>}
-          {activeTab === "converter" && <th>Format Output</th>}
-          {activeTab === "splitter" && <th>Tipe Hasil</th>}
-          <th>Ukuran Semula</th>
-          <th>Ukuran Hasil</th>
-          {activeTab === "compressor" && <th>Efisiensi</th>}
-          <th>Status</th>
-          <th>Waktu Proses</th>
-          <th style={{ textAlign: "right" }}>Tindakan</th>
+          <th role="columnheader">Nama Dokumen</th>
+          {activeTab === "" && <th role="columnheader">Kategori</th>}
+          {activeTab === "converter" && <th role="columnheader">Format Output</th>}
+          {activeTab === "splitter" && <th role="columnheader">Tipe Hasil</th>}
+          <th role="columnheader">Ukuran Semula</th>
+          <th role="columnheader">Ukuran Hasil</th>
+          {activeTab === "compressor" && <th role="columnheader">Efisiensi</th>}
+          <th role="columnheader">Status</th>
+          <th role="columnheader">Waktu Proses</th>
+          <th role="columnheader" style={{ textAlign: "right" }}>Tindakan</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         {filteredDocs.map((doc) => {
           const isSelected = selectedIds.has(doc.id);
           const displayName = doc.custom_name || doc.original_file || "—";
@@ -101,21 +102,23 @@ export default function HistoryTable({ isAllSelected, isSomeSelected, toggleSele
           return (
             <tr
               key={doc.id}
+              role="row"
+              data-renaming={renaming === doc.id || undefined}
               className={isSelected ? styles.selectedRow : undefined}
             >
               {/* Checkbox Column */}
-              <td style={{ textAlign: "center" }}>
-                <input
+              <td role="cell" data-cell="check" style={{ textAlign: "center" }}>
+                <label className={styles.checkTarget}><input
                   type="checkbox"
                   aria-label={`Pilih dokumen ${displayName}`}
                   checked={isSelected}
                   onChange={() => toggleSelect(doc.id)}
                   className={styles.checkbox16}
-                />
+                /></label>
               </td>
 
               {/* File Name */}
-              <td style={{ maxWidth: "260px" }}>
+              <td role="cell" data-cell="name">
                 {renaming === doc.id ? (
                   <div className={styles.row6}>
                     <input
@@ -136,7 +139,7 @@ export default function HistoryTable({ isAllSelected, isSomeSelected, toggleSele
                   </div>
                 ) : (
                   <div>
-                    <span style={{ fontWeight: 500, color: "var(--color-midnight-ink)", overflow: "hidden", textOverflow: "ellipsis", display: "block", whiteSpace: "nowrap" }}>
+                    <span className={styles.historyName}>
                       {displayName}
                     </span>
                     {doc.custom_name && doc.original_file && (
@@ -150,7 +153,7 @@ export default function HistoryTable({ isAllSelected, isSomeSelected, toggleSele
 
               {/* Category Column */}
               {activeTab === "" && (
-                <td>
+                <td role="cell">
                   <span
                     className={`badge ${isConverter
                       ? "badge-processing"
@@ -190,7 +193,7 @@ export default function HistoryTable({ isAllSelected, isSomeSelected, toggleSele
 
               {/* Converter Format Column */}
               {activeTab === "converter" && (
-                <td>
+                <td role="cell">
                   <span className={["badge badge-neutral", styles.text11].join(" ")}>
                     {doc.output_file?.split(".").pop()?.toUpperCase() || "PDF"}
                   </span>
@@ -199,7 +202,7 @@ export default function HistoryTable({ isAllSelected, isSomeSelected, toggleSele
 
               {/* Splitter Output Type Column */}
               {activeTab === "splitter" && (
-                <td>
+                <td role="cell">
                   <span className={["badge badge-info", styles.text11].join(" ")}>
                     {doc.output_file?.endsWith(".zip") ? "Arsip ZIP" : "Ekstrak Halaman"}
                   </span>
@@ -207,12 +210,12 @@ export default function HistoryTable({ isAllSelected, isSomeSelected, toggleSele
               )}
 
               {/* Original Size */}
-              <td style={{ color: "var(--color-graphite)", whiteSpace: "nowrap" }}>
+              <td role="cell" style={{ color: "var(--color-graphite)", whiteSpace: "nowrap" }}>
                 {formatBytes(doc.original_size, "—")}
               </td>
 
               {/* Output Size */}
-              <td style={{ whiteSpace: "nowrap" }}>
+              <td role="cell" data-cell="output" style={{ whiteSpace: "nowrap" }}>
                 {doc.output_size ? (
                   <span style={{ fontWeight: 500, color: isCompressor ? "var(--clr-success)" : "var(--color-midnight-ink)" }}>
                     {formatBytes(doc.output_size, "—")}
@@ -224,7 +227,7 @@ export default function HistoryTable({ isAllSelected, isSomeSelected, toggleSele
 
               {/* Compressor Savings */}
               {activeTab === "compressor" && (
-                <td>
+                <td role="cell">
                   {savings !== null && savings > 0 ? (
                     <span className="badge badge-done" style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}>
                       <TrendingDown size={11} /> -{savings}%
@@ -236,7 +239,7 @@ export default function HistoryTable({ isAllSelected, isSomeSelected, toggleSele
               )}
 
               {/* Status */}
-              <td>
+              <td role="cell" data-cell="status">
                 <span
                   className={`badge ${doc.status === "done"
                     ? "badge-done"
@@ -250,12 +253,12 @@ export default function HistoryTable({ isAllSelected, isSomeSelected, toggleSele
               </td>
 
               {/* Created Date */}
-              <td style={{ color: "var(--color-graphite)", fontSize: "var(--text-body-sm)", whiteSpace: "nowrap" }}>
+              <td role="cell" data-cell="date" style={{ color: "var(--color-graphite)", fontSize: "var(--text-body-sm)", whiteSpace: "nowrap" }}>
                 {formatDate(doc.created_at)}
               </td>
 
               {/* Actions */}
-              <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+              <td role="cell" data-cell="actions" style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                 <div className={styles.inline6}>
                   {doc.status === "done" && (
                     <DownloadLink

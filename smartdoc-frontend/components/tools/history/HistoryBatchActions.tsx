@@ -23,10 +23,8 @@ interface Props {
 
 export default function HistoryBatchActions({ selectedIds, toggleSelectAll, isAllSelected, filteredDocs, handleBatchDownload, isBatchDownloading, handleBatchDelete, isBatchDeleting }: Props) {
   return (<div
-    className="animate-fade-in"
+    className={`animate-fade-in ${styles.historyBatch}`}
     style={{
-      position: "sticky",
-      top: "16px",
       zIndex: 30,
       display: "flex",
       alignItems: "center",

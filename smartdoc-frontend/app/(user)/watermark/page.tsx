@@ -447,10 +447,10 @@ export default function WatermarkPage({ searchParams }: { searchParams: Promise<
 
               {/* Realistic Document Canvas */}
               <div
+                className={styles.watermarkCanvas}
                 style={{
                   position: "relative",
                   width: "100%",
-                  height: "360px",
                   background: "var(--color-canvas-white)",
                   border: "1px solid var(--color-ash)",
                   borderRadius: "var(--radius-cards)",

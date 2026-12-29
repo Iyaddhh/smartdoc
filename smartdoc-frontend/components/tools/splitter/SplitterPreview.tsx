@@ -31,7 +31,7 @@ interface Props {
 
 export default function SplitterPreview({ fetchingInfo, isFileLoading, docInfo, splitMode, selectAllPages, jobId, activeJob, uncertain, clearPageSelection, file, selectedPages, chunkSize, togglePageSelection, setZoomPage }: Props) {
   return (<ToolStack gap={16}>
-    <div className="card" style={{ display: "flex", flexDirection: "column", gap: "16px", minHeight: "480px" }}>
+    <div className={`card ${styles.previewPanel}`} data-empty={!file}>
       {/* Preview Panel Header */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid var(--color-ash)", paddingBottom: "12px", flexWrap: "wrap", gap: "8px" }}>
         <div className={styles.row8}>
@@ -92,7 +92,7 @@ export default function SplitterPreview({ fetchingInfo, isFileLoading, docInfo, 
             Belum Ada Dokumen yang Dipilih
           </h4>
           <p style={{ fontSize: "var(--text-body-sm)", color: "var(--color-graphite)", maxWidth: "340px" }}>
-            Unggah berkas PDF atau Word (.docx) pada panel kiri untuk melihat pratinjau halaman visual di sini.
+            Unggah berkas PDF atau Word (.docx) untuk melihat pratinjau halaman visual di sini.
           </p>
         </div>
       ) : (fetchingInfo || isFileLoading) ? (

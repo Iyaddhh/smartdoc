@@ -19,4 +19,4 @@
 .tickets > div > span { justify-self: start; }.tickets strong { font-size: var(--text-body-xl); font-weight: var(--font-weight-medium); }
 .empty { padding: var(--spacing-32) var(--spacing-16); text-align: center; color: var(--color-steel); }
 @media (max-width: 1000px) { .tickets { grid-template-columns: repeat(3,minmax(0,1fr)); } }
-@media (max-width: 640px) { .current,.period { grid-template-columns: minmax(0,1fr); }.tickets { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 640px) { .current { gap: var(--spacing-8); }.period { grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--spacing-16); }.tickets { grid-template-columns: repeat(2,minmax(0,1fr)); } }

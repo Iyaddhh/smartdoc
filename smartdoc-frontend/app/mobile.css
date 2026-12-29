@@ -1,0 +1,100 @@
+/* Compact phone layout (T-193, DESIGN "Tampilan ringkas HP"). Imported last; desktop and tablet stay unchanged. */
+.mobile-only { display: none; }
+
+@media (max-width: 640px) {
+  .mobile-only { display: inline; }
+  .desktop-only { display: none; }
+
+  /* Public shell */
+  .landing-page { min-height: 100dvh; }
+  .landing-nav { padding: var(--spacing-8) var(--spacing-16); }
+  .landing-brand { min-height: 44px; }
+  .landing-nav-links { gap: var(--spacing-8); }
+  .landing-nav-links > a:not(.landing-nav-login), .landing-footer a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: var(--spacing-8); }
+  .landing-footer-inner { flex-flow: row wrap; align-items: center; gap: 0 var(--spacing-16); padding: var(--spacing-8) var(--spacing-16); }
+  .landing-footer-inner > div { gap: var(--spacing-8); }
+  .guest-tools { margin-block: var(--spacing-16) var(--spacing-32); }
+
+  /* Catalogue as a list; capability badges stay on each tool page. */
+  .guest-tool-picker { grid-template-columns: minmax(0, 1fr); gap: var(--spacing-8); }
+  .guest-tool-picker a, .guest-tool-picker a:last-child:nth-child(odd) {
+    display: grid; grid-template: "icon name arrow" auto "icon text arrow" auto / 40px minmax(0, 1fr) 16px;
+    align-items: center; gap: 2px var(--spacing-12); min-height: 72px; padding: var(--spacing-12);
+  }
+  .guest-tool-icon { grid-area: icon; width: 40px; height: 40px; margin: 0; }
+  .guest-tool-icon svg { width: 22px; height: 22px; }
+  .guest-tool-name { grid-area: name; font-size: var(--text-body-lg); }
+  .guest-tool-picker p { grid-area: text; max-width: none; line-height: 1.4; }
+  .guest-tool-arrow { grid-area: arrow; position: static; }
+  .guest-tool-picker .guest-tool-badges { display: none; }
+
+  /* Public tool pages */
+  .guest-tool-page, .guest-tool-workbench, .guest-tool-controls, .guest-tool-section, .guest-tool-result { gap: var(--spacing-12); }
+  .guest-tool-heading { gap: var(--spacing-8); }
+  .guest-tool-back { min-height: 44px; margin-block: calc(var(--spacing-12) * -1); }
+  .guest-tool-toolbar { flex-wrap: nowrap; }
+  .guest-tool-toolbar p { flex: 1; min-width: 0; font-size: var(--text-body-sm); }
+  .btn-guide-trigger { flex-shrink: 0; }
+  .dropzone { padding: var(--spacing-16) var(--spacing-12); }
+  .dropzone-icon { width: 32px; height: 32px; margin-bottom: var(--spacing-8); }
+  .dropzone-icon svg { width: 32px; height: 32px; }
+
+  /* Authentication */
+  .auth-screen { min-height: 100dvh; padding: var(--spacing-12) var(--spacing-16); }
+  .auth-card { gap: var(--spacing-16); padding: var(--spacing-16); }
+  .auth-card > .landing-brand { min-height: 0; }
+
+  /* Workspace shell and headings */
+  .main-content { padding: calc(var(--mobile-header-height) + var(--spacing-16)) var(--spacing-16) calc(var(--spacing-24) + env(safe-area-inset-bottom)); }
+  .sidebar-logo > button { min-width: 44px; min-height: 44px; }
+  .sidebar-logo { padding-block: var(--spacing-12); }
+  .sidebar-nav { padding: var(--spacing-12); }
+  .sidebar-account { margin-bottom: calc(var(--spacing-12) + env(safe-area-inset-bottom)); }
+  .ui-page-heading { gap: var(--spacing-4); min-width: 0; }
+  .ui-page-heading p, .page-header p { margin-top: 0; font-size: var(--text-body-sm); }
+  .page-header, .page-header[data-align="end"] { flex-wrap: nowrap; align-items: flex-start; }
+  .page-header > .ui-page-heading, .admin-page-heading > .ui-page-heading { flex: 1; }
+  .page-header > button { flex-shrink: 0; }
+  .workspace-page { gap: var(--spacing-16); }
+  .workspace-tool-links { gap: var(--spacing-8); }
+  .workspace-page .workspace-tool-links a { gap: var(--spacing-8); padding: var(--spacing-12); min-height: 56px; }
+
+  /* Filters use two columns; wide inputs keep a full row. */
+  .workspace-toolbar { gap: var(--spacing-12); }
+  .workspace-toolbar > label:not(.check-label) { flex: 1 1 calc(50% - var(--spacing-12)); }
+  .workspace-toolbar > label:has(input:is([type="datetime-local"], [type="search"])) { flex-basis: calc(100% - 88px); }
+  .workspace-toolbar > label:has(input[type="datetime-local"]) { flex-basis: 100%; }
+  .workspace-toolbar select { text-overflow: ellipsis; padding-right: 32px; background-position: right 8px center; }
+  .workspace-toolbar .check-label { min-height: 44px; }
+  .workspace-pager { flex-wrap: nowrap; justify-content: space-between; gap: var(--spacing-8); }
+  .workspace-pager > button { padding-inline: var(--spacing-12); }
+  .workspace-pager > span { text-align: center; }
+
+  /* Admin */
+  .admin-page-heading { flex-direction: row; gap: var(--spacing-12); }
+  .admin-health-grid { gap: var(--spacing-8); }
+  .admin-health-grid .workspace-card { gap: var(--spacing-8); padding: var(--spacing-12); }
+  .admin-quick-links { gap: var(--spacing-8); }
+  .admin-audit-entry { gap: var(--spacing-8); }
+  .admin-audit-entry dl { gap: var(--spacing-4); }
+  .admin-audit-entry dl > div { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: baseline; gap: var(--spacing-8); }
+  .admin-audit-entry :is(dt, dd, code) { margin: 0; font-size: var(--text-caption); }
+  .workspace-table-wrap { padding: var(--spacing-4); }
+  .workspace-table :is(th, td) { padding: var(--spacing-12) var(--spacing-8); }
+  .workspace-table--fit { min-width: 0; }
+  .workspace-table--fit td:first-child { min-width: 0; }
+
+  /* Users as cards: every status and the action are visible without sideways scrolling. */
+  .admin-users-table, .admin-users-table tbody { display: block; min-width: 0; }
+  .admin-users-table thead { display: none; }
+  .admin-users-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-4) var(--spacing-12); position: relative; padding: var(--spacing-12) 64px var(--spacing-12) var(--spacing-12); border-bottom: 1px solid var(--color-ash); }
+  .admin-users-table tbody tr:last-child { border-bottom: 0; }
+  .admin-users-table tr:hover td { background: transparent; }
+  .admin-users-table td, .admin-users-table td:nth-child(2) { min-width: 0; padding: 0; border: 0; }
+  .admin-users-table td:first-child { display: none; }
+  .admin-users-table td:nth-child(2) { flex-basis: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .admin-users-table td:last-child { position: absolute; top: 50%; right: var(--spacing-12); transform: translateY(-50%); }
+
+  .pagination-bar { gap: var(--spacing-12); padding: var(--spacing-12); }
+  .pagination-info { gap: var(--spacing-8) var(--spacing-16); }
+}

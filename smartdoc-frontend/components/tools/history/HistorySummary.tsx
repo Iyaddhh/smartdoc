@@ -33,7 +33,7 @@ const SUMMARY_ITEMS = [
 ] as const;
 
 export default function HistorySummary({ handleTabChange, allDocsCount, countsLoaded = true }: Props) {
-  return (<div className={styles.summaryGrid}>
+  return (<div className={`${styles.summaryGrid} ${styles.historySummary}`}>
     {SUMMARY_ITEMS.map(({ id, countKey, label, icon: Icon, tone }) => (
       <button
         key={countKey}

@@ -222,6 +222,16 @@ Panel hasil tetap menjadi feedback utama processing: ukuran aktual, download, se
 - ProcessingModal tidak menaikkan progress berdasarkan timer dan tidak menebak tahap engine dari rentang persentase. Pending/Guest/request awal atau progress API yang tidak valid memakai indikator indeterminate tanpa angka. Status processing dengan progress API finite pada rentang 0–100 menampilkan angka API persis; timer hanya menunjukkan durasi. `done` baru mendapat konfirmasi selesai/100% bila output siap diunduh; status tidak valid atau hasil tidak tersedia memberi penjelasan aman. Progressbar memiliki accessible name dan `aria-valuenow` hanya saat determinate; reduced motion tetap dihormati.
 - Verifikasi P2 memakai respons sintetis lambat/gagal/kosong/berisi, race query, pemilihan file tunggal/batch, dan browser 320/390px serta desktop. Batas akses/resource dan mekanisme modal P1 tetap dipertahankan. Konsolidasi seluruh styling termasuk P3.
 
+### Tampilan ringkas HP (T-193)
+
+Berlaku pada lebar maksimum 640px; desktop dan tablet tidak berubah. Aturan dipusatkan di `app/mobile.css` (diimpor terakhir), kecuali yang memang milik CSS Module. Field 16px, target sentuh 44px dan larangan page overflow pada 320px tetap berlaku.
+
+- **Publik.** Header setinggi sekitar 60px dan footer satu baris. Katalog menjadi daftar satu kolom: ikon, nama, deskripsi dan panah. Badge kemampuan tidak diulang pada kartu katalog di HP; badge tetap tampil di bawah judul halaman tool.
+- **Halaman tool.** Judul/deskripsi dan tombol panduan berada sejajar; label visual tombol dipendekkan menjadi "Panduan" dengan accessible name lengkap. Dropzone lebih pendek dan teks bawaannya menjadi "Ketuk untuk memilih berkas". Panel pratinjau Pisah halaman yang masih kosong disembunyikan sampai berkas dipilih. Teks bantuan tidak menyebut posisi "kiri/kanan" karena panel menumpuk di HP.
+- **Riwayat dokumen.** Tabel menjadi daftar kartu tanpa geser horizontal: pilihan, nama (dibungkus penuh, tidak dipotong), status, fitur, ukuran, waktu dan seluruh aksi terlihat. Filter fitur menjadi satu baris yang dapat digeser; kartu ringkasan jumlah disembunyikan karena angka yang sama ada pada filter. Toolbar batch menempel di bawah header mobile, tidak tertutup olehnya. Semantics tabel dipertahankan dengan role eksplisit.
+- **Admin dan bantuan.** Metrik dua kolom, filter dua kolom (tanggal dan pencarian satu baris penuh), pager satu baris, daftar pengguna berupa kartu dengan aksi yang terlihat, dan detail audit sejajar label/nilai. Tabel pemantauan proses yang berkolom banyak tetap digeser di dalam wrapper.
+- **Autentikasi.** Jarak card dirapatkan; Ingat saya dan Lupa password sejajar bila lebarnya cukup.
+
 ### Konsolidasi P3: tools privat dan riwayat
 
 - Lima tools privat dan riwayat memakai shared ToolPage/ToolHeader dengan page gap 24px, heading PageHeading, serta action di header yang membungkus pada mobile. Margin header tambahan tidak menggandakan jarak antar-section. ToolStack memusatkan susunan section vertikal dengan gap token yang dipilih per konteks.

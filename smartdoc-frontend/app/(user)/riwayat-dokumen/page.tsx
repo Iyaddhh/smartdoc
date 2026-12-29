@@ -276,7 +276,7 @@ export default function RiwayatDokumenPage() {
   return (
     <ToolPage>
       {/* Header */}
-      <ToolHeader title="Riwayat dokumen" description="Temukan hasil pemrosesan, unduh, atau kelola dokumen Anda." align="end" actions={<button className="btn btn-secondary btn-sm" onClick={fetchDocs} disabled={loading}><RefreshCw size={13} className={loading ? "animate-spin" : ""} />Perbarui data</button>} />
+      <ToolHeader title="Riwayat dokumen" description="Temukan hasil pemrosesan, unduh, atau kelola dokumen Anda." align="end" actions={<button className="btn btn-secondary btn-sm" onClick={fetchDocs} disabled={loading}><RefreshCw size={13} className={loading ? "animate-spin" : ""} /><span>Perbarui<span className="desktop-only"> data</span></span></button>} />
 
       {/* Floating Sticky Batch Action Toolbar (When 1+ items selected) */}
       {selectedIds.size > 0 && (
@@ -327,7 +327,7 @@ export default function RiwayatDokumenPage() {
         </div>
 
         {/* Search Input */}
-        <div style={{ position: "relative", minWidth: "220px", flex: "1 1 auto", maxWidth: "320px" }}>
+        <div className={styles.historySearch}>
           <Search
             size={15}
             style={{

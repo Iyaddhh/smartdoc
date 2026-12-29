@@ -94,7 +94,7 @@ export default function AuthScreen({ mode, role = "user" }: { mode: Mode; role?:
           <div role="group" aria-labelledby="profile-timezone"><span id="profile-timezone">Zona waktu</span><p>(UTC+07:00) Bangkok, Hanoi, Jakarta</p></div>
         </>}
         {creatingPassword && <p>Buat password SmartDoc untuk masuk menggunakan email Anda. Anda juga tetap bisa masuk dengan Google.</p>}
-        {needsPassword && <label>{creatingPassword ? "Buat password SmartDoc" : "Password"}<TextField type="password" name="password" placeholder={mode === "login" ? "Masukkan password Anda" : "Minimal 8 karakter"} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={8} maxLength={72} disabled={busy} /></label>}
+        {needsPassword && <label>{creatingPassword ? "Buat password SmartDoc" : "Password"}<TextField type="password" name="password" placeholder={mode === "login" ? "Masukkan password" : "Minimal 8 karakter"} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={8} maxLength={72} disabled={busy} /></label>}
         {(mode === "register" || creatingPassword) && <label>Konfirmasi password<TextField type="password" name="confirm_password" placeholder="Ulangi password Anda" required maxLength={72} autoComplete="new-password" disabled={busy} /></label>}
         {mode === "register" && <label className="check-label"><input type="checkbox" name="accept_terms" required disabled={busy} />Saya menyetujui <Link href="/terms">ketentuan penggunaan lokal</Link>.</label>}
         {mode === "login" && <div className={styles.loginOptions}>

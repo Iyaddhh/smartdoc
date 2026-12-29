@@ -361,8 +361,8 @@ export default function MergerPage() {
                     </div>
                   </ToolStack>
                 ) : (
-                  <div style={{ textAlign: "center", padding: "40px 16px", color: "var(--color-graphite)", fontSize: "var(--text-body-sm)" }}>
-                    Pilih Dokumen Utama dan Dokumen Sisipan di sebelah kiri untuk melihat simulasi alur penyisipan.
+                  <div className={styles.emptyPreview}>
+                    Pilih Dokumen Utama dan Dokumen Sisipan untuk melihat simulasi alur penyisipan.
                   </div>
                 )
               ) : (

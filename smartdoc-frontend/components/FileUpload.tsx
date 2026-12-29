@@ -17,12 +17,12 @@ import {
   Upload,
   X
 } from "lucide-react";
-import { DragEvent, useEffect, useRef, useState } from "react";
+import { DragEvent, useEffect, useRef, useState, type ReactNode } from "react";
 
 interface FileUploadProps {
   accept?: string;
   label?: string;
-  description?: string;
+  description?: ReactNode;
   maxSizeMB?: number;
   allowLargePptx?: boolean;
   /** FR-12: validasi memakai batas Guest. */
@@ -40,7 +40,7 @@ interface FileUploadProps {
 export default function FileUpload({
   accept,
   label = "Unggah Dokumen",
-  description = "Seret & lepas berkas ke sini atau klik untuk memilih",
+  description = <><span className="desktop-only">Seret & lepas berkas ke sini atau klik untuk memilih</span><span className="mobile-only">Ketuk untuk memilih berkas</span></>,
   maxSizeMB = 50,
   allowLargePptx = false,
   guest = false,
@@ -462,7 +462,7 @@ export default function FileUpload({
             <p style={{ fontSize: "var(--text-caption)", color: "var(--color-graphite)", marginTop: "8px" }}>
               {allowLargePptx
                 ? `PPTX maksimal ${Math.min(maxSizeMB, uploadLimits(guest).pptx)} MB; dokumen lain ${Math.min(maxSizeMB, uploadLimits(guest).doc)} MB; gambar ${Math.min(maxSizeMB, uploadLimits(guest).image)} MB`
-                : `Maksimum ${maxSizeMB} MB`} · Format: {accept.replace(/\./g, "").toUpperCase()}
+                : `Maksimum ${maxSizeMB} MB`} · Format: {accept.replace(/\./g, "").replace(/,\s*/g, ", ").toUpperCase()}
             </p>
           )}
         </div>

@@ -491,10 +491,11 @@ export default function FeatureGuideModal({ isOpen, onClose, feature, guest = fa
   return modalElement;
 }
 
-export function GuideButton({ onClick, label = "Panduan & Batasan" }: { onClick: () => void; label?: string }) {
+export function GuideButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
+      aria-label="Panduan & Batasan"
       onClick={onClick}
       className="btn-guide-trigger"
       style={{
@@ -523,7 +524,7 @@ export function GuideButton({ onClick, label = "Panduan & Batasan" }: { onClick:
       }}
     >
       <HelpCircle size={15} />
-      <span>{label}</span>
+      <span>Panduan<span className="desktop-only"> & Batasan</span></span>
     </button>
   );
 }

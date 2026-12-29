@@ -31,11 +31,11 @@ export function useAdminResource<T>(loader: () => Promise<ApiResponse<T>>) {
 }
 
 export function AdminHeading({ title, description, refresh, loading }: { title: string; description: string; refresh: () => void; loading: boolean }) {
-  return <div className="admin-page-heading"><PageHeading title={title} description={description} /><button type="button" onClick={refresh} disabled={loading}>{loading ? "Memuat…" : "Perbarui data"}</button></div>;
+  return <div className="admin-page-heading"><PageHeading title={title} description={description} /><button type="button" onClick={refresh} disabled={loading}>{loading ? "Memuat…" : <span>Perbarui<span className="desktop-only"> data</span></span>}</button></div>;
 }
 
 export function Pagination({ data, page, onChange, disabled }: { data: PageResult<unknown> | null; page: number; onChange: (value: number) => void; disabled: boolean }) {
-  return <div className="workspace-toolbar"><button disabled={disabled || page <= 1} onClick={() => onChange(page - 1)}>Sebelumnya</button><span>Halaman {page} · {data?.total ?? 0} data</span><button disabled={disabled || !data || page * data.page_size >= data.total} onClick={() => onChange(page + 1)}>Berikutnya</button></div>;
+  return <div className="workspace-toolbar workspace-pager"><button disabled={disabled || page <= 1} onClick={() => onChange(page - 1)}>Sebelumnya</button><span>Halaman {page} · {data?.total ?? 0} data</span><button disabled={disabled || !data || page * data.page_size >= data.total} onClick={() => onChange(page + 1)}>Berikutnya</button></div>;
 }
 
 export function ErrorMessage({ message }: { message: string }) { return message ? <p role="alert" className="guest-error">{message}</p> : null; }
