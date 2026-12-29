@@ -492,6 +492,10 @@ Keputusan pengguna 29 Desember 2026: perbaiki dua temuan tinggi dari audit auth,
 - [x] T-195: Batasi tebak password per akun; FR-03, security dan ARCHITECTURE. AC mengikuti FR-03. Verifikasi: unit/integration tests dengan IP berganti, reset hitungan, kapasitas, dan backend suite.
   Verifikasi 29 Desember 2026: IP berganti tetap berhenti sesudah 10 kegagalan (termasuk portal Admin), email tidak terdaftar sama, reset dan login benar menghapus hitungan, kapasitas membuang entri terlama. Backend penuh 541 passed, 3 warnings. Belum dirilis.
 
+- [x] T-196: Batasi spam email auth dan hilangkan kebocoran email terdaftar; dependensi T-194, FR-03 dan security. AC mengikuti FR-03. Verifikasi: integration tests (batas, pesan sama, SMTP gagal), ukur respons dengan SMTP lambat, backend suite.
+  Verifikasi 30 Desember 2026: batas per alamat, jawaban sama dan SMTP gagal lulus; dengan relay SMTP yang tidak menjawab, forgot-password dibalas 4–16 ms untuk alamat terdaftar maupun tidak. Backend penuh: 543 passed, 3 warnings. Belum dirilis.
+- [ ] T-197: Perbarui dependency frontend yang dilaporkan `npm audit` 30 Desember 2026: `next` 16.4.3 (moderate; perbaikan 16.5.3), serta `cross-spawn`, `minimatch` (override) dan `semver` pada tooling. Source tidak memakai `use cache`, Cache Components, edge runtime, middleware atau route handlers yang menjadi syarat sebagian besar advisory Next; `next/image` dipakai. AC: audit ulang, tests, typecheck, lint, build dan preview lulus.
+
 Rilis 29 Desember 2026 atas persetujuan pengguna (T-193, T-194, T-195): `main` di-fast-forward ke `a27cb21`, Vercel Production sukses, backend di VM dibangun ulang dan healthy. Jumlah akun (3), hasil tersimpan (2) dan migration `023_tool_presets` sama sebelum dan sesudah. Production: `/ready` 200, register dengan password 422, verify-email tanpa password 422, dan login gagal dengan header IP berganti dibatasi 429 sesudah 10 kali (memakai email sintetis `.invalid`; percobaan ini tercatat di audit Admin). Daftar-verifikasi penuh dengan inbox nyata belum dicoba.
 
 ## Bukti penyelesaian

@@ -5,7 +5,7 @@ import uuid
 from datetime import timedelta
 from typing import Literal
 from urllib.parse import urlencode
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from sqlalchemy import select, update, func
 from sqlalchemy.exc import IntegrityError
@@ -16,11 +16,11 @@ from app.core.logger import logger
 from app.core.datetime_utils import utc_now
 from app.core.limiter import limiter
 from app.core.client_ip import client_ip
-from app.core.login_throttle import account_throttle, login_throttle
+from app.core.login_throttle import account_throttle, login_throttle, mail_throttle
 from app.services.security_audit import record
 from app.core.response import ok_response
 from app.core.security import decode_access_token, get_current_user, hash_password, oauth2_scheme, verify_password
-from app.db.base import get_db
+from app.db.base import AsyncSessionLocal, get_db
 from app.models.auth_session import AuthActionToken, AuthSession
 from app.models.user import User
 from app.services.auth_sessions import create_session, lock_account, profile, set_session_cookies, revoke_account_sessions
@@ -87,12 +87,42 @@ async def send_action(db, user, purpose):
                            expires_at=utc_now() + timedelta(minutes=30)))
     route = "verify-email" if purpose == "verify" else "reset-password"
     url = f"{settings.FRONTEND_URL.rstrip('/')}/auth/{route}?{urlencode({'token': raw})}"
+    email = user.email
+    await db.commit()  # Release the account lock before talking to the mail server.
+    await asyncio.to_thread(send_auth_mail, email, purpose, url)
+
+
+async def deliver_auth_mail(email: str, purpose: str, create: bool = False):
+    """T-196: runs after the generic response, so neither timing nor errors reveal the account."""
     try:
-        await asyncio.to_thread(send_auth_mail, user.email, purpose, url)
+        async with AsyncSessionLocal() as db:
+            query = select(User).where(func.lower(User.email) == email).with_for_update()
+            user = (await db.execute(query.execution_options(populate_existing=True))).scalar_one_or_none()
+            if create:
+                if user:
+                    return
+                # T-194: no password until the inbox owner sets one through the verification link.
+                user = User(id=uuid.uuid4(), username="user_" + uuid.uuid4().hex[:20], email=email,
+                            hashed_password=None, role="user", is_active=True, email_verified=False, token_version=0)
+                db.add(user)
+                try:
+                    await db.flush()
+                except IntegrityError:
+                    return
+            if not user or not user.is_active or (purpose == "verify" and user.email_verified):
+                return
+            await send_action(db, user, purpose)
     except Exception as error:
-        await db.rollback()
         logger.warning("Auth email delivery failed: {}", type(error).__name__)
-        raise HTTPException(503, "Email belum dapat dikirim. Coba lagi beberapa saat lagi.") from error
+
+
+def queue_auth_mail(background: BackgroundTasks, email: str, purpose: str, create: bool = False):
+    address = email.strip().lower()
+    try:
+        mail_throttle.reserve(address, purpose)
+    except HTTPException:
+        return  # Silently skipped; the last link sent stays valid.
+    background.add_task(deliver_auth_mail, address, purpose, create)
 
 
 @router.get("/csrf")
@@ -104,23 +134,10 @@ async def csrf(request: Request):
 
 @router.post("/register", status_code=201, dependencies=[Depends(require_csrf)])
 @limiter.limit("5/minute")
-async def register(request: Request, body: RegisterRequest, db: AsyncSession = Depends(get_db)):
+async def register(request: Request, body: RegisterRequest, background: BackgroundTasks):
     if not body.accept_terms:
         raise HTTPException(422, "Persetujuan syarat diperlukan.")
-    email = str(body.email).lower()
-    existing = (await db.execute(select(User).where(func.lower(User.email) == email))).scalar_one_or_none()
-    if not existing:
-        # T-194: no password until the inbox owner sets one through the verification link.
-        user = User(id=uuid.uuid4(), username="user_" + uuid.uuid4().hex[:20], email=email,
-                    hashed_password=None, role="user",
-                    is_active=True, email_verified=False, token_version=0)
-        db.add(user)
-        try:
-            await db.flush()
-            await send_action(db, user, "verify")
-            await db.commit()
-        except IntegrityError:
-            await db.rollback()
+    queue_auth_mail(background, str(body.email), "verify", create=True)
     return ok_response(message="Jika alamat ini dapat didaftarkan, instruksi verifikasi akan dikirim.", status_code=201)
 
 
@@ -257,23 +274,15 @@ async def logout(request: Request, db: AsyncSession = Depends(get_db)):
 
 @router.post("/resend-verification", dependencies=[Depends(require_csrf)])
 @limiter.limit("3/minute")
-async def resend(request: Request, body: EmailRequest, db: AsyncSession = Depends(get_db)):
-    user = (await db.execute(select(User).where(func.lower(User.email) == str(body.email).lower().strip(), User.is_active.is_(True))
-                            .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
-    if user and not user.email_verified:
-        await send_action(db, user, "verify")
-        await db.commit()
+async def resend(request: Request, body: EmailRequest, background: BackgroundTasks):
+    queue_auth_mail(background, body.email, "verify")
     return ok_response(message="Jika akun memerlukan verifikasi, email akan dikirim.")
 
 
 @router.post("/forgot-password", dependencies=[Depends(require_csrf)])
 @limiter.limit("3/minute")
-async def forgot(request: Request, body: EmailRequest, db: AsyncSession = Depends(get_db)):
-    user = (await db.execute(select(User).where(func.lower(User.email) == str(body.email).lower().strip(), User.is_active.is_(True))
-                            .with_for_update().execution_options(populate_existing=True))).scalar_one_or_none()
-    if user:
-        await send_action(db, user, "reset")
-        await db.commit()
+async def forgot(request: Request, body: EmailRequest, background: BackgroundTasks):
+    queue_auth_mail(background, body.email, "reset")
     return ok_response(message="Jika akun terdaftar, instruksi reset akan dikirim.")
 
 

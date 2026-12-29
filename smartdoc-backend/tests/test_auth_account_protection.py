@@ -83,3 +83,35 @@ def test_account_limit_success_clears_and_capacity_evicts_oldest():
     throttle.reserve("second@example.com")
     throttle.reserve("third@example.com")  # A flood of new addresses never blocks other logins.
     assert len(throttle.entries) == 2
+
+
+@pytest.mark.asyncio
+async def test_email_requests_are_capped_per_address_with_identical_answers(accounts):
+    (owner, _, _), sent = accounts
+    unknown = uuid.uuid4().hex + "@example.com"
+    async with await client() as browser:
+        from app.core.limiter import limiter
+        answers = []
+        for email in (owner.email, unknown):
+            for _ in range(5):
+                limiter.reset()  # The per-address cap must hold even when the client limit does not.
+                response = await mutate(browser, "/api/auth/forgot-password", {"email": email})
+                answers.append((response.status_code, response.json()["message"]))
+    assert len(set(answers)) == 1 and answers[0][0] == 200
+    assert [item[0] for item in sent] == [owner.email] * 3
+
+
+@pytest.mark.asyncio
+async def test_mail_failure_is_not_visible_to_the_caller(accounts, monkeypatch):
+    (owner, _, _), _sent = accounts
+
+    def broken(*_args):
+        raise OSError("synthetic relay failure")
+
+    monkeypatch.setattr("app.api.auth.send_auth_mail", broken)
+    new = uuid.uuid4().hex + "@example.com"
+    async with await client() as browser:
+        forgot = await mutate(browser, "/api/auth/forgot-password", {"email": owner.email})
+        register = await mutate(browser, "/api/auth/register", {"email": new, "accept_terms": True})
+    assert forgot.status_code == 200 and register.status_code == 201
+    assert "synthetic relay failure" not in forgot.text + register.text

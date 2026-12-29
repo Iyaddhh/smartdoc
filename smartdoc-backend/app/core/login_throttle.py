@@ -55,3 +55,5 @@ class LoginThrottle:
 login_throttle = LoginThrottle()
 # T-195: independent of the (spoofable) client IP. A correct password or a reset clears it.
 account_throttle = LoginThrottle(limit=10, window=900, evict_oldest=True)
+# T-196: auth emails per address and purpose (the second key part).
+mail_throttle = LoginThrottle(limit=3, window=900, evict_oldest=True)
