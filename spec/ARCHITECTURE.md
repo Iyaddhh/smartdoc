@@ -18,7 +18,7 @@ flowchart LR
   F --> M[Local outbox atau SMTP]
 ```
 
-Versi yang dideklarasikan repository: Next.js 16.4.3, React 19.3.1, Tailwind CSS 4, TypeScript 5; FastAPI 0.162.0, SQLAlchemy 2.1.6, asyncpg 0.32.0, dan Alembic 1.20.1. Docker memakai Node 24, Python 3.11, serta PostgreSQL 16. Ini merupakan versi manifest; hasil pemeriksaan environment native `.venv-secure` dan advisory scan mengikuti T-119/T-125 pada [task.md](task.md), bukan jaminan keamanan dari nomor versi saja.
+Versi yang dideklarasikan repository: Next.js 16.5.3, React 19.3.1, Tailwind CSS 4, TypeScript 5; FastAPI 0.162.0, SQLAlchemy 2.1.6, asyncpg 0.32.0, dan Alembic 1.20.1. Docker memakai Node 24, Python 3.11, serta PostgreSQL 16. Ini merupakan versi manifest; hasil pemeriksaan environment native `.venv-secure` dan advisory scan mengikuti T-119/T-125 pada [task.md](task.md), bukan jaminan keamanan dari nomor versi saja.
 
 ## Database dan relasi
 
