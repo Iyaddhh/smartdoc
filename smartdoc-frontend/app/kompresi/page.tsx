@@ -1,4 +1,4 @@
-import GuestToolPage from "@/components/GuestToolPage";
+import CompressTool from "@/components/tools/CompressTool";
 
-export const metadata = { title: "Kompresi dokumen — SmartDoc" };
-export default function Page() { return <GuestToolPage tool="compressor" />; }
+export const metadata = { title: "Kompresi" };
+export default function Page() { return <CompressTool guest />; }

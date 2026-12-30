@@ -14,7 +14,7 @@ test("support workflow separates Admin work from customer acceptance and rework"
   assert.equal(status, "in_review");
   assert.equal(supportWorkflow(true, status).actions.length, 0);
   const actions = supportWorkflow(false, status).actions;
-  assert.equal(actions.find(action => action.target === "done").label, "Setujui & selesaikan");
+  assert.equal(actions.find(action => action.target === "done").label, "Ya, selesai");
   assert.equal(actions.find(action => action.target === "in_progress").label, "Perlu perbaikan");
   status = actions.find(action => action.target === "in_progress").target;
   assert.equal(supportWorkflow(true, status).actions[0].target, "in_review");
@@ -25,7 +25,7 @@ test("administrative closure stays separate from approval and only terminal tick
   for (const status of ["done", "force_closed"]) assert.equal(supportAdminAction(status), "delete");
   for (const admin of [true, false]) {
     assert.equal(supportWorkflow(admin, "force_closed").actions.length, 0);
-    assert.match(supportWorkflow(admin, "force_closed").description, /tidak dapat dibuka kembali/);
+    assert.match(supportWorkflow(admin, "force_closed").description, /tidak bisa dibuka lagi/);
   }
 });
 

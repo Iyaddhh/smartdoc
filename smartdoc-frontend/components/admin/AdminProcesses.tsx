@@ -1,22 +1,42 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import Pagination from "@/components/ui/Pagination";
+import StatePanel from "@/components/ui/StatePanel";
 import { listAdminProcesses } from "@/lib/api/admin";
-import EmptyState from "@/components/EmptyState";
-import { Activity } from "lucide-react";
-import { AdminHeading, ErrorMessage, Pagination, dateTime, statusLabels, toolLabels, useAdminResource } from "./shared";
+import { dateTime } from "@/lib/format";
+import { toolName, tools } from "@/lib/tools";
+import { AdminPage, useAdminResource } from "./shared";
+
+const statuses: Record<string, [string, string]> = { pending: ["Menunggu", ""], processing: ["Diproses", " badge--blue"], done: ["Selesai", " badge--green"], failed: ["Gagal", " badge--red"] };
+const duration = (seconds: number | null) => seconds === null ? "-" : seconds < 60 ? `${Math.round(seconds)} dtk` : `${Math.floor(seconds / 60)} mnt ${Math.round(seconds % 60)} dtk`;
 
 export default function AdminProcesses() {
-  const [feature, setFeature] = useState(""); const [status, setStatus] = useState("active"); const [page, setPage] = useState(1);
+  const [feature, setFeature] = useState("");
+  const [status, setStatus] = useState("active");
   const [period, setPeriod] = useState<"24h" | "7d" | "all">("24h");
+  const [page, setPage] = useState(1);
   const activeOnly = ["active", "pending", "processing"].includes(status);
   const loader = useCallback(() => listAdminProcesses(feature, status, page, period), [feature, status, page, period]);
-  const { data, error, loading, refresh } = useAdminResource(loader);
-  useEffect(() => { const timer = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 15000); return () => clearInterval(timer); }, [refresh]);
-  return <section className="workspace-page"><AdminHeading title="Pemantauan proses" description="Metadata proses workspace. Nama berkas, isi dokumen, dan error mentah tidak ditampilkan." refresh={refresh} loading={loading} /><ErrorMessage message={error} />
-    <div className="workspace-toolbar"><label>Tool<select aria-label="Filter tool" value={feature} onChange={(event) => { setFeature(event.target.value); setPage(1); }}><option value="">Semua tools</option>{Object.entries(toolLabels).filter(([key]) => key !== "other").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Status<select aria-label="Filter status proses" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}><option value="active">Aktif: menunggu & diproses</option><option value="">Semua status</option>{Object.entries(statusLabels).filter(([key]) => key !== "unknown").map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><label>Periode riwayat<select aria-label="Periode riwayat" disabled={activeOnly} value={period} onChange={(event) => { setPeriod(event.target.value as typeof period); setPage(1); }}><option value="24h">24 jam terakhir</option><option value="7d">7 hari terakhir</option><option value="all">Seluruh riwayat</option></select></label></div>
-    <p className="field-hint">{activeOnly ? "Proses aktif dari semua tanggal ditampilkan agar proses lama yang belum selesai tetap terlihat." : "Riwayat mengikuti waktu pembuatan dan periode yang dipilih; proses selesai/gagal tidak sedang berjalan."} Diperbarui setiap 15 detik saat halaman terlihat.</p>
-    {data && data.items.length > 0 && <><p className="field-hint">{data.total} proses sesuai filter. Geser tabel pada layar kecil untuk melihat kolom lainnya.</p><div className="workspace-table-wrap"><table className="workspace-table admin-process-table"><thead><tr><th>Tool</th><th>Status</th><th>Progres</th><th>Dibuat</th><th>Durasi</th><th>Kode error</th><th>ID proses</th></tr></thead><tbody>{data.items.map((item) => <tr key={item.id}><td>{toolLabels[item.feature]}</td><td><span className={`badge ${item.status === "done" ? "badge-done" : item.status === "failed" ? "badge-failed" : "badge-neutral"}`}>{statusLabels[item.status]}</span></td><td>{item.progress}%</td><td>{dateTime(item.created_at)}</td><td>{item.duration_seconds !== null ? `${item.duration_seconds.toFixed(1)} dtk` : "—"}</td><td>{item.error_code || "—"}</td><td><code>{item.id}</code></td></tr>)}</tbody></table></div></>}
-    {!loading && data && !data.items.length && <EmptyState icon={<Activity size={24} />} title={activeOnly ? "Tidak ada proses aktif yang sesuai filter" : "Tidak ada riwayat pada pilihan ini"} description={activeOnly ? "Proses selesai dan gagal ada di riwayat. Pilih status tersebut untuk melihatnya." : "Coba periode lain atau ubah filter tool dan status."} />}
-    <Pagination data={data} page={page} onChange={setPage} disabled={loading} />
-  </section>;
+  const resource = useAdminResource(loader);
+  const { data, loading, refresh } = resource;
+  useEffect(() => {
+    const timer = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, 15000);
+    return () => clearInterval(timer);
+  }, [refresh]);
+  const change = (action: () => void) => { action(); setPage(1); };
+  return <AdminPage title="Proses" description="Nama dan isi berkas pengguna tidak ditampilkan. Diperbarui tiap 15 detik." resource={resource}>
+    <div className="filters filters--fields">
+      <label className="field">Alat<select className="input" value={feature} onChange={(event) => change(() => setFeature(event.target.value))}><option value="">Semua alat</option>{tools.map((tool) => <option key={tool.id} value={tool.id}>{tool.name}</option>)}</select></label>
+      <label className="field">Status<select className="input" value={status} onChange={(event) => change(() => setStatus(event.target.value))}><option value="active">Sedang berjalan</option><option value="">Semua status</option>{Object.entries(statuses).map(([value, [label]]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <label className="field">Periode<select className="input" value={period} disabled={activeOnly} onChange={(event) => change(() => setPeriod(event.target.value as typeof period))}><option value="24h">24 jam terakhir</option><option value="7d">7 hari terakhir</option><option value="all">Seluruh riwayat</option></select></label>
+    </div>
+    {data && !data.items.length ? <StatePanel kind="empty" title={activeOnly ? "Tidak ada proses berjalan" : "Tidak ada proses"} actions={activeOnly && <button type="button" className="btn btn--soft" onClick={() => change(() => setStatus(""))}>Lihat semua status</button>}><p>{activeOnly ? "Proses yang selesai atau gagal ada di status lain." : "Coba periode atau filter lain."}</p></StatePanel> : <>
+      <table className="table table--cards"><thead><tr><th>Alat</th><th>Status</th><th className="right">Progres</th><th>Dibuat</th><th className="right">Durasi</th><th>ID proses</th></tr></thead>
+        <tbody>{data?.items.map((item) => { const [label, tone] = statuses[item.status] ?? ["Tidak diketahui", ""]; return <tr key={item.id}>
+          <td className="cell-main"><strong>{toolName(item.feature)}</strong></td><td><span className={`badge${tone}`}>{label}</span></td>
+          <td className="right" data-label="Progres">{item.status === "processing" ? `${item.progress}%` : "-"}</td><td data-label="Dibuat">{dateTime(item.created_at)}</td><td className="right" data-label="Durasi">{duration(item.duration_seconds)}</td>
+          <td data-label="ID" className="muted" title={item.id}><code>{item.id.slice(0, 8)}</code></td></tr>; })}</tbody></table>
+      {data && <Pagination page={page} totalItems={data.total} pageSize={data.page_size} noun="proses" loading={loading} onPageChange={setPage} />}
+    </>}
+  </AdminPage>;
 }

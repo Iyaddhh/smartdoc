@@ -3,7 +3,6 @@ export interface Account { id: string; email: string; role: "user" | "admin"; is
 export interface AccountDetail extends Account { display_name: string; created_at: string; onboarding_complete: boolean }
 export type AccountState = Pick<Account, "is_active">;
 export interface AccountUpdate extends AccountState { expected: AccountState }
-export interface AdminOverview { users: number; documents: number; active_jobs: number; new_users_24h: number; jobs_24h: number; failed_24h: number; checked_at: string; scope: "workspace"; tools: { feature: string; total: number; done: number; failed: number }[] }
 export interface AdminProcess { id: string; feature: string; status: string; progress: number; created_at: string; duration_seconds: number | null; error_code: "PROCESS_FAILED" | null }
 export interface AuditState { is_active?: boolean; storage_quota_mb?: number; active_sessions?: number }
 export interface AuditFilters { since: string; until: string; actor_id: string; target_id: string; action: string; outcome: string }

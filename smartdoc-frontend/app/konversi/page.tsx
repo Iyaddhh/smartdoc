@@ -1,4 +1,4 @@
-import GuestToolPage from "@/components/GuestToolPage";
+import ConvertTool from "@/components/tools/ConvertTool";
 
-export const metadata = { title: "Konversi dokumen — SmartDoc" };
-export default function Page() { return <GuestToolPage tool="converter" />; }
+export const metadata = { title: "Konversi" };
+export default function Page() { return <ConvertTool guest />; }

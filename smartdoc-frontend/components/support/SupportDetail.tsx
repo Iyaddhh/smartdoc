@@ -1,15 +1,18 @@
 "use client";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Send, RotateCw, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ChevronLeft, MoreHorizontal, RefreshCw, RotateCw, Send } from "lucide-react";
+import { RowsSkeleton } from "@/components/history/HistoryParts";
+import Notice, { ErrorText } from "@/components/ui/Notice";
 import PageHeading from "@/components/ui/PageHeading";
+import StatePanel from "@/components/ui/StatePanel";
 import { deleteSupport, getSupport, readSupport, replySupport, supportHref, updateSupportStatus, type SupportStatus } from "@/lib/api/support";
-import { useSupportData, notifySupportChanged } from "@/hooks/useSupportData";
+import { dateTime } from "@/lib/format";
 import { supportWorkflow } from "@/lib/support-workflow";
-import { Status, SupportError, kindLabels, time } from "./shared";
+import { useSupportData, notifySupportChanged } from "@/hooks/useSupportData";
 import SupportActionsDialog, { type SupportActionStep } from "./SupportActionsDialog";
-import styles from "./support.module.css";
+import { Status, kindLabels } from "./shared";
 
 export default function SupportDetail({id,admin=false}:{id:string;admin?:boolean}) {
   const replyId=useId();
@@ -79,48 +82,41 @@ export default function SupportDetail({id,admin=false}:{id:string;admin?:boolean
   }
   const ticket=data?.ticket;
   const workflow=ticket?supportWorkflow(admin,ticket.status):null;
-  return <section className={`workspace-page ${styles.stack}`}>
-    <nav aria-label="Breadcrumb"><Link className={styles.link} href={supportHref(admin)}>{admin?"Bantuan & Feedback":"Pusat Bantuan"}</Link><span> / {ticket?.number||"Detail tiket"}</span></nav>
-    <div className="admin-page-heading"><PageHeading title={ticket?.title||"Detail tiket bantuan"} description={ticket?`${ticket.number} · ${kindLabels[ticket.kind]}`:"Percakapan bantuan SmartDoc."}/><button type="button" disabled={loading||busy} onClick={reload}>{loading?"Memuat…":"Muat ulang tiket"}</button></div>
-    <SupportError message={error}/><SupportError message={readError}/><SupportError message={actionError}/>
-    {notice&&<p role="status" className={styles.notice}>{notice}</p>}
-    {conflict&&<p className={styles.notice}>Muat ulang tiket dan tinjau status terbaru sebelum mengubahnya lagi.</p>}
-    {loading&&!data&&<p role="status">Memuat percakapan…</p>}
-    {ticket&&data&&<>
-      <div className={`workspace-card ${styles.card}`}>
-        <div className={`${styles.row} ${styles.between}`}><Status value={ticket.status}/><span className={styles.meta}>{ticket.message_count}/200 pesan · Diperbarui {time(ticket.updated_at)}</span>{admin&&<button type="button" className={`ui-button ${styles.actionTrigger}`} title="Aksi tiket" aria-label={`Aksi tiket ${ticket.number}`} aria-haspopup="dialog" disabled={busy||loading||conflict||!!attempt} onClick={openActions}><Pencil size={18} aria-hidden="true"/></button>}</div>
-        {ticket.owner&&<p className={styles.meta}>Pengirim: {ticket.owner.name} · {ticket.owner.email}</p>}
-        {workflow&&<div className={styles.stack}>
-          <p className="field-hint">{workflow.description}</p>
-          {!!workflow.actions.length&&<div className={styles.row} role="group" aria-label="Tindakan tiket">{workflow.actions.map(action=><button type="button" key={action.label} className={`ui-button${action.primary?" ui-button--primary":""}`} disabled={busy||loading||conflict||!!attempt} onClick={()=>void changeStatus(action.target)}>{action.label}</button>)}</div>}
+  const open = ticket && ticket.status !== "done" && ticket.status !== "force_closed";
+  const locked = busy || loading;
+  return <>
+    <Link className="link back-link" href={supportHref(admin)}><ChevronLeft size={18} aria-hidden="true" />Semua tiket</Link>
+    <PageHeading title={ticket?.title || "Tiket bantuan"} description={ticket && <>{ticket.number}, {kindLabels[ticket.kind]}{ticket.owner && <>, {ticket.owner.name} ({ticket.owner.email})</>}</>}
+      actions={<>{ticket && <Status value={ticket.status} />}
+        <button type="button" className="icon-btn" aria-label="Muat ulang tiket" title="Muat ulang" disabled={locked} onClick={reload}><RefreshCw size={19} aria-hidden="true" /></button>
+        {admin && ticket && <button type="button" className="icon-btn" aria-label={`Tindakan untuk tiket ${ticket.number}`} aria-haspopup="dialog" disabled={locked || conflict || !!attempt} onClick={openActions}><MoreHorizontal size={20} aria-hidden="true" /></button>}</>} />
+    {error && !data && <StatePanel kind="failed" title="Tiket belum bisa dimuat" role="alert" actions={<button type="button" className="btn" onClick={reload}>Muat ulang</button>}><p>{error}</p></StatePanel>}
+    {loading && !data && <RowsSkeleton rows={3} />}
+    {ticket && data && <div className="stack">
+      {workflow && <Notice tone={workflow.actions.length && !admin ? "warn" : "info"} title={workflow.title} actions={workflow.actions.length > 0 && workflow.actions.map(action => <button type="button" key={action.label} className={`btn btn--sm${action.primary ? "" : " btn--light"}`} disabled={locked || conflict || !!attempt} onClick={() => void changeStatus(action.target)}>{action.label}</button>)}>{workflow.description}</Notice>}
+      <ErrorText>{readError || actionError}</ErrorText>
+      {conflict && <Notice tone="warn">Muat ulang tiket dan periksa status terbaru sebelum mengubahnya lagi.</Notice>}
+      {notice && <Notice tone="ok">{notice}</Notice>}
+      <section className="stack" aria-label="Percakapan">
+        {(data.next_before !== null || before !== null) && <div className="row">
+          {data.next_before !== null && <button type="button" className="btn btn--soft btn--sm" disabled={locked} onClick={() => setBefore(data.next_before)}>Pesan sebelumnya</button>}
+          {before !== null && <button type="button" className="btn btn--soft btn--sm" disabled={locked} onClick={() => setBefore(null)}>Ke pesan terbaru</button>}
         </div>}
-        {ticket.kind==="feedback"&&<p className="field-hint">Done berarti tanggapan ditutup, bukan janji bahwa saran sudah diimplementasikan.</p>}
-      </div>
-      <section className={`workspace-card ${styles.card}`} aria-label="Percakapan tiket">
-        <h2>Percakapan</h2>{(data.next_before!==null||before!==null)&&<div className={styles.row}>
-          {data.next_before!==null&&<button type="button" disabled={loading||busy} onClick={()=>setBefore(data.next_before)}>Pesan sebelumnya</button>}
-          {before!==null&&<button type="button" disabled={loading||busy} onClick={()=>setBefore(null)}>Ke pesan terbaru</button>}
-        </div>}
-        <ol className={styles.messages} aria-label="Pesan percakapan">{data.messages.map(message=><li key={message.sequence} data-message-role={message.role} className={`${styles.message}${message.role==="user"?` ${styles.reporter}`:""}`}>
-          <div className={styles.bubble}>
-            <strong className={styles.author}>{message.role==="admin"?"Admin":"Pelapor"}{message.mine?" · Anda":""}</strong>
-            <p className={styles.body}>{message.body}</p>
-            <time className={styles.messageTime} dateTime={message.created_at}>{time(message.created_at)}</time>
-          </div>
+        <ol className="chat">{data.messages.map(message => <li key={message.sequence} data-message-role={message.role} className={message.role === "user" ? "is-reporter" : undefined}>
+          <strong>{message.role === "admin" ? "Tim SmartDoc" : "Pelapor"}{message.mine ? " (Anda)" : ""}</strong>
+          <p>{message.body}</p>
+          <time dateTime={message.created_at}>{dateTime(message.created_at)}</time>
         </li>)}</ol>
-        {((ticket.status!=="done"&&ticket.status!=="force_closed")||attempt)?<form className={`workspace-form ${styles.composer}`} aria-label="Balas tiket" aria-busy={busy} onSubmit={send}>
-          <label htmlFor={replyId} className={styles.hidden}>Pesan balasan</label>
-          <div className={styles.composerRow}>
-            <textarea id={replyId} name="reply" rows={2} placeholder="Tulis balasan…" required maxLength={5000} value={body} disabled={busy||!!attempt} onChange={event=>setBody(event.target.value)} aria-describedby={`${replyId}-help`}/>
-            <button type="submit" className={`ui-button ui-button--primary ${styles.send}`} aria-label={busy?"Mengirim balasan":attempt?"Coba kirim lagi":"Kirim balasan"} disabled={busy||loading||(!attempt&&!body.trim())}>{attempt&&!busy?<RotateCw size={18} aria-hidden="true"/>:<Send size={18} aria-hidden="true"/>}<span className={styles.sendLabel}>{busy?"Mengirim…":attempt?"Coba kirim lagi":"Kirim balasan"}</span></button>
-          </div>
-          <SupportError message={replyError}/>
-          <p id={`${replyId}-help`} className="field-hint">{body.length}/5.000 karakter. Jangan kirim password atau token. Balasan tidak mengubah status tiket.</p>
-        </form>:<p className={styles.meta}>{ticket.status==="force_closed"?"Percakapan ditutup karena tiket ditutup paksa oleh Admin.":"Percakapan ditutup karena tiket sudah Done."}</p>}
+        {open || attempt ? <form className="composer" aria-label="Balas tiket" aria-busy={busy} onSubmit={send}>
+          <label htmlFor={replyId} className="sr-only">Pesan balasan</label>
+          <textarea className="input" id={replyId} name="reply" rows={2} placeholder="Tulis balasan" required maxLength={5000} value={body} disabled={busy || !!attempt} onChange={event => setBody(event.target.value)} aria-describedby={`${replyId}-help`} />
+          <button type="submit" className="btn" disabled={locked || (!attempt && !body.trim())}>{attempt && !busy ? <RotateCw size={19} aria-hidden="true" /> : <Send size={19} aria-hidden="true" />}{busy ? "Mengirim…" : attempt ? "Kirim ulang" : "Kirim"}</button>
+          <div className="composer__foot"><ErrorText>{replyError}</ErrorText><p id={`${replyId}-help`} className="hint">Jangan kirim password atau isi dokumen pribadi. {body.length > 4000 && `${body.length} dari 5.000 karakter.`}</p></div>
+        </form> : <p className="hint">{ticket.status === "force_closed" ? "Percakapan ditutup oleh Admin." : "Percakapan ditutup karena tiket sudah selesai."}</p>}
       </section>
-      {admin&&<SupportActionsDialog ticket={ticket} step={ticketAction} onSelect={setTicketAction}
-        onClose={()=>{if(!guard.current)setTicketAction(null);}} onConfirm={()=>void confirmAction()}
-        busy={busy} disabled={loading||conflict||!!attempt} error={actionError} conflict={conflict}/>}
-    </>}
-  </section>;
+    </div>}
+    {admin && ticket && <SupportActionsDialog ticket={ticket} step={ticketAction} onSelect={setTicketAction}
+      onClose={() => { if (!guard.current) setTicketAction(null); }} onConfirm={() => void confirmAction()}
+      busy={busy} disabled={loading || conflict || !!attempt} error={actionError} conflict={conflict} />}
+  </>;
 }

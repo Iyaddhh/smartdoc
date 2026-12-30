@@ -10,11 +10,6 @@ export const MAX_IMAGE_DIM_PX = 10000;
 export type UploadLimits = { doc: number; image: number; pptx: number; total: number };
 export const USER_LIMITS: UploadLimits = { doc: MAX_DOC_MB, image: MAX_IMAGE_MB, pptx: MAX_PPTX_MB, total: MAX_DOC_MB };
 export const GUEST_LIMITS: UploadLimits = { doc: 10, image: 5, pptx: 25, total: 10 };
-export const GUEST_MAX_DOC_MB = GUEST_LIMITS.doc;
-export const GUEST_MAX_IMAGE_MB = GUEST_LIMITS.image;
-export const GUEST_MAX_PPTX_MB = GUEST_LIMITS.pptx;
-export const GUEST_MAX_TOTAL_MB = GUEST_LIMITS.total;
-export const HISTORY_QUOTA_MB = 250;
 
 export function uploadLimits(guest = false): UploadLimits {
   return guest ? GUEST_LIMITS : USER_LIMITS;
@@ -59,6 +54,15 @@ export async function validateUpload(file: File, options: { accept?: string; max
   });
 }
 
-export function validateImageFile(file: File) {
-  return validateUpload(file, { accept: IMAGE_EXTS.join(",") });
+
+export function totalSize(files: readonly File[]): number {
+  return files.reduce((sum, file) => sum + file.size, 0);
+}
+
+/** Limits for a set of files; each file has already passed validateUpload. */
+export function fileSetError(files: readonly File[], guest: boolean): string {
+  const { total } = uploadLimits(guest);
+  if (files.length > MAX_MULTI_IMAGES) return `Paling banyak ${MAX_MULTI_IMAGES} berkas dalam satu proses.`;
+  if (files.length > 1 && totalSize(files) > total * 1024 * 1024) return `Total berkas ${formatBytes(totalSize(files))}. Batas satu proses ${total} MB.`;
+  return "";
 }

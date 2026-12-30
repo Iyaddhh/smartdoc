@@ -1,4 +1,4 @@
-import GuestToolPage from "@/components/GuestToolPage";
+import WatermarkTool from "@/components/tools/WatermarkTool";
 
-export const metadata = { title: "Watermark & sandi — SmartDoc" };
-export default function Page() { return <GuestToolPage tool="watermark" />; }
+export const metadata = { title: "Watermark & sandi" };
+export default function Page() { return <WatermarkTool guest />; }

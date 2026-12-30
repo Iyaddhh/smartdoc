@@ -1,42 +1,30 @@
 import type { Metadata, Viewport } from "next";
+import { Outfit, Plus_Jakarta_Sans } from "next/font/google";
 import "./tokens.css";
-import "./globals.css";
-import "./workspace.css";
-import "./fields.css";
-import "./page-layouts.css";
-import "./mobile.css";
+import "./base.css";
+import "./components.css";
+import "./layouts.css";
+import "./pages.css";
 import { AuthProvider } from "@/lib/AuthContext";
 import ToastContainer from "@/components/Toast";
 
+const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
+const outfit = Outfit({ subsets: ["latin"], weight: "600", variable: "--font-outfit", display: "swap" });
+
 export const metadata: Metadata = {
-  title: "SmartDoc — Document Management System",
-  description: "Platform terpadu untuk konversi, kompresi, pemisahan halaman, dan pengamanan dokumen berstandar profesional.",
+  title: { default: "SmartDoc: olah dokumen langsung dari browser", template: "%s | SmartDoc" },
+  description: "Ubah format, perkecil, gabung, pisah, atur, dan kunci dokumen langsung dari browser.",
 };
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  maximumScale: 5,
-  viewportFit: "cover",
-};
+export const viewport: Viewport = { width: "device-width", initialScale: 1, maximumScale: 5, viewportFit: "cover", themeColor: "#d3e0ff" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <html lang="id">
-      <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
-        />
-      </head>
-      <body>
-        <AuthProvider>
-          {children}
-          <ToastContainer />
-        </AuthProvider>
-      </body>
-    </html>
-  );
+  return <html lang="id" className={`${jakarta.variable} ${outfit.variable}`}>
+    <body>
+      <AuthProvider>
+        {children}
+        <ToastContainer />
+      </AuthProvider>
+    </body>
+  </html>;
 }

@@ -10,6 +10,7 @@ test("page framing is denied while same-origin API document frames remain allowe
   assert.match(pages["Content-Security-Policy"], /frame-ancestors 'none'/);
   assert.match(pages["Content-Security-Policy"], /frame-src 'self' blob:/);
   assert.equal(pages["X-Frame-Options"], "DENY");
+  assert.doesNotMatch(pages["Content-Security-Policy"], /googleapis|gstatic/);
   assert.match(api["Content-Security-Policy"], /frame-ancestors 'self'/);
   assert.equal(api["X-Frame-Options"], "SAMEORIGIN");
   assert.equal(api["X-Content-Type-Options"], "nosniff");

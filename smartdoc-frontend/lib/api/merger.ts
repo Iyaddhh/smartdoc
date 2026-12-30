@@ -1,8 +1,8 @@
 import { apiFetch } from "./client";
+import type { UploadOptions } from "../upload-request";
 import type { ApiResponse } from "./types";
-import type { UploadPreview } from "../upload-preview";
 
-export async function getMergerDocInfo(file: File): Promise<ApiResponse<UploadPreview & { filename: string; total_pages: number; file_size: number }>> {
+export async function getMergerDocInfo(file: File): Promise<ApiResponse<{ thumbnail?: string; thumbnails?: string[]; filename: string; total_pages: number; file_size: number }>> {
   const form = new FormData();
   form.append("file", file);
   return apiFetch("/api/merger/info", { method: "POST", body: form });
@@ -14,7 +14,7 @@ export async function mergeDocuments(params: {
   insertPosition?: "start" | "end" | "custom";
   afterPage?: number;
   customTitle?: string;
-}): Promise<ApiResponse<{ job_id: string; document_id: string; file_count: number; custom_name: string }>> {
+}, upload?: UploadOptions): Promise<ApiResponse<{ job_id: string; document_id: string; file_count: number; custom_name: string }>> {
   const form = new FormData();
   params.files.forEach((file) => {
     form.append("files", file);
@@ -23,5 +23,5 @@ export async function mergeDocuments(params: {
   if (params.insertPosition) form.append("insert_position", params.insertPosition);
   if (params.afterPage !== undefined) form.append("after_page", String(params.afterPage));
   if (params.customTitle) form.append("custom_title", params.customTitle);
-  return apiFetch("/api/merger/process", { method: "POST", body: form });
+  return apiFetch("/api/merger/process", { method: "POST", body: form, ...upload });
 }

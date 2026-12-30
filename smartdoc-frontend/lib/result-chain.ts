@@ -2,7 +2,7 @@
 export const chainTargets = [
   { tool: "compressor", href: "/compressor", label: "Kompresi", formats: ["pdf", "docx", "xlsx", "pptx", "jpg", "jpeg", "png"] },
   { tool: "watermark", href: "/watermark", label: "Watermark & sandi", formats: ["pdf", "docx"] },
-  { tool: "organizer", href: "/organizer", label: "Atur halaman PDF", formats: ["pdf"] },
+  { tool: "organizer", href: "/organizer", label: "Atur halaman", formats: ["pdf"] },
   { tool: "page_numbers", href: "/page-numbers", label: "Nomor halaman", formats: ["pdf"] },
 ] as const;
 

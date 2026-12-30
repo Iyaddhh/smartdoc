@@ -3,8 +3,8 @@ export function securityHeaders(development: boolean, https: boolean, api = fals
   const directives = api ? ["frame-ancestors 'self'", "object-src 'none'", "base-uri 'self'"] : [
     "default-src 'self'",
     `script-src 'self' 'unsafe-inline'${development ? " 'unsafe-eval'" : ""}`,
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com", "img-src 'self' blob: data:",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self'", "img-src 'self' blob: data:",
     `connect-src 'self'${development ? " ws: wss:" : ""}`,
     "frame-src 'self' blob:", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
   ];

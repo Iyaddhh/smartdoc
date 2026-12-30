@@ -1,4 +1,4 @@
-import GuestToolPage from "@/components/GuestToolPage";
+import SplitTool from "@/components/tools/SplitTool";
 
-export const metadata = { title: "Pisah halaman — SmartDoc" };
-export default function Page() { return <GuestToolPage tool="splitter" />; }
+export const metadata = { title: "Pisah halaman" };
+export default function Page() { return <SplitTool guest />; }

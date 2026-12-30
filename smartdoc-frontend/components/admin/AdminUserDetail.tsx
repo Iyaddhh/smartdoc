@@ -1,16 +1,21 @@
 "use client";
 import { useCallback, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { getAccount, updateAccount, revokeAccountSessions } from "@/lib/api/admin";
-import { useAuth } from "@/lib/AuthContext";
-import { AdminHeading, ErrorMessage, dateTime, useAdminResource } from "./shared";
-import { isCompletedResponse, mutationFailure } from "@/lib/success-feedback";
-import SuccessNotice from "@/components/ui/SuccessNotice";
+import { ChevronLeft } from "lucide-react";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import Notice, { ErrorText } from "@/components/ui/Notice";
+import { getAccount, revokeAccountSessions, updateAccount } from "@/lib/api/admin";
 import type { AccountDetail } from "@/lib/api/admin-types";
+import { useAuth } from "@/lib/AuthContext";
+import { dateTime } from "@/lib/format";
+import { isCompletedResponse, mutationFailure } from "@/lib/success-feedback";
+import { AdminPage, useAdminResource } from "./shared";
 
 export default function AdminUserDetail({ id }: { id: string }) {
   const loader = useCallback(() => getAccount(id), [id]);
-  const { data: account, error, loading, refresh } = useAdminResource(loader);
+  const resource = useAdminResource(loader);
+  const { data: account, loading, refresh } = resource;
+  const [dialog, setDialog] = useState<"save" | "revoke" | null>(null);
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -22,40 +27,54 @@ export default function AdminUserDetail({ id }: { id: string }) {
   function reload() { setActionError(""); setMessage(""); refresh(); }
   function begin() { if (inFlight.current || loading) return false; inFlight.current = true; setBusy(true); setMessage(""); setActionError(""); return true; }
   function finish() { inFlight.current = false; setBusy(false); }
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!account || conflict) return;
-    const form = new FormData(event.currentTarget);
-    const active = account.role === "admin" ? account.is_active : form.has("active");
-    if (active !== account.is_active && !window.confirm(active
-      ? `Aktifkan kembali akun ${account.email}?`
-      : `Nonaktifkan akun ${account.email} dan cabut seluruh sesinya?`)) return;
+  function request(event: FormEvent) { event.preventDefault(); if (account && !conflict) { setActionError(""); setDialog("save"); } }
+  async function save(active: boolean) {
+    if (!account || conflict) return;
     if (!begin()) return;
     try {
       const response = await updateAccount(account.id, { is_active: active, expected: { is_active: account.is_active } });
-      if (response.httpStatus === 409) setConflictedAccount(account);
+      if (response.httpStatus === 409) { setConflictedAccount(account); setDialog(null); }
       else if (!isCompletedResponse(response)) setActionError(mutationFailure(response));
       else {
-        setDraftActive(undefined); setConflictedAccount(null);
-        setMessage("Pengaturan akun disimpan."); refresh();
+        setDraftActive(undefined); setConflictedAccount(null); setDialog(null);
+        setMessage("Perubahan akun disimpan."); refresh();
       }
     } finally { finish(); }
   }
   async function revoke() {
-    if (!account || !window.confirm(`Cabut seluruh sesi akun ${account.email}?${account.id === user?.id ? " Anda akan keluar dari sesi ini." : ""}`) || !begin()) return;
+    if (!account || !begin()) return;
     try {
       const response = await revokeAccountSessions(account.id);
       if (!isCompletedResponse(response)) setActionError(mutationFailure(response));
-      else setMessage("Seluruh sesi akun dicabut.");
+      else { setDialog(null); setMessage("Semua sesi akun sudah dicabut."); }
     } finally { finish(); }
   }
-  return <section className="workspace-page"><Link className="admin-back-link" href="/administration/users">← Kembali ke pengguna</Link><AdminHeading title="Detail pengguna" description="Informasi dan pengelolaan akun. Dokumen pribadi tidak tersedia di halaman ini." refresh={reload} loading={loading || busy} /><ErrorMessage message={error || actionError} />{message && <SuccessNotice title={message} />}
-    {conflict && <div className="alert alert-error" role="alert"><p>Data akun sudah berubah. Edit Anda dipertahankan. Muat ulang data akun dan tinjau status terbaru sebelum menyimpan.</p><button type="button" disabled={loading || busy} onClick={reload}>Muat ulang data akun</button></div>}
-    {account && conflictedAccount && !conflict && <p className="field-hint" role="status">Data terbaru dimuat. Tinjau status akun sebelum menyimpan ulang.</p>}
-    {account && <div className="admin-user-detail-layout"><section className="workspace-card dashboard-panel"><div className="section-heading"><h2>Informasi akun</h2><p>{account.email}</p></div><dl className="admin-settings-list">
-      <div><dt>Nama tampilan</dt><dd>{account.display_name || "Belum diisi"}</dd></div><div><dt>Email</dt><dd>{account.email}</dd></div><div><dt>Role</dt><dd>{account.role === "admin" ? "Admin" : "Customer"}</dd></div><div><dt>Status akun</dt><dd>{account.is_active ? "Aktif" : "Nonaktif"}</dd></div><div><dt>Verifikasi email</dt><dd>{account.email_verified ? "Terverifikasi" : "Belum verifikasi"}</dd></div><div><dt>Profil awal</dt><dd>{account.onboarding_complete ? "Sudah dilengkapi" : "Belum dilengkapi"}</dd></div><div><dt>Terdaftar</dt><dd>{dateTime(account.created_at)}</dd></div><div><dt>ID akun</dt><dd><code>{account.id}</code></dd></div>
-    </dl></section>
-    <div className="admin-account-panels"><form key={account.id} className="workspace-card dashboard-panel admin-account-access" onSubmit={save}><div className="section-heading"><h2>Pengaturan akses</h2><p>Perubahan status dicatat pada audit admin.</p></div><fieldset className="planner-fields" disabled={busy || loading}><label className="check-label"><input name="active" type="checkbox" disabled={account.role === "admin"} checked={draftActive ?? account.is_active} onChange={event => setDraftActive(event.target.checked)} />Akun aktif</label>{account.role === "admin" && <p className="field-hint">Akun admin tidak dapat dinonaktifkan melalui panel ini.</p>}<button className="ui-button ui-button--primary" type="submit" disabled={conflict}>{busy ? "Memproses…" : "Simpan perubahan"}</button></fieldset></form>
-      <section className="workspace-card dashboard-panel"><div className="section-heading"><h2>Sesi login</h2><p>Mencabut sesi akan mengeluarkan akun dari seluruh perangkat.</p></div><button className="admin-revoke-button" disabled={busy || loading} type="button" onClick={() => void revoke()}>Cabut seluruh sesi</button></section>
-    </div></div>}
-  </section>;
+  const active = draftActive ?? account?.is_active ?? false;
+  const changed = Boolean(account && active !== account.is_active);
+  const locked = busy || loading;
+  return <>
+    <Link className="link back-link" href="/administration/users"><ChevronLeft size={18} aria-hidden="true" />Semua pengguna</Link>
+    <AdminPage title={account?.email ?? "Detail pengguna"} resource={{ ...resource, refresh: reload }}>{account && <div className="stack">
+      {conflict && <Notice tone="warn" title="Data akun ini baru saja berubah" actions={<button type="button" className="btn btn--light btn--sm" disabled={locked} onClick={reload}>Muat data terbaru</button>}>Perubahan Anda belum disimpan. Muat data terbaru, lalu periksa lagi.</Notice>}
+      {conflictedAccount && !conflict && <Notice>Data terbaru sudah dimuat. Periksa status akun sebelum menyimpan ulang.</Notice>}
+      {message && <Notice tone="ok">{message}</Notice>}
+      {!dialog && <ErrorText>{actionError}</ErrorText>}
+      <div className="settings-grid">
+        <section className="panel"><h2>Informasi akun</h2><dl className="kv">
+          <div><dt>Nama</dt><dd>{account.display_name || "Belum diisi"}</dd></div><div><dt>Peran</dt><dd>{account.role === "admin" ? "Admin" : "Pengguna"}</dd></div>
+          <div><dt>Verifikasi email</dt><dd>{account.email_verified ? "Terverifikasi" : "Belum terverifikasi"}</dd></div><div><dt>Profil awal</dt><dd>{account.onboarding_complete ? "Lengkap" : "Belum lengkap"}</dd></div>
+          <div><dt>Terdaftar</dt><dd>{dateTime(account.created_at)}</dd></div><div><dt>ID akun</dt><dd><code>{account.id}</code></dd></div></dl></section>
+        <div className="stack stack--lg">
+          <form className="panel stack" onSubmit={request}><h2>Akses</h2>
+            <label className="switch"><span>Akun aktif<small>{account.role === "admin" ? "Akun Admin tidak bisa dinonaktifkan dari sini." : "Kalau dimatikan, pengguna langsung keluar dan tidak bisa masuk."}</small></span><input type="checkbox" role="switch" name="active" disabled={locked || account.role === "admin"} checked={active} onChange={(event) => setDraftActive(event.target.checked)} /></label>
+            {account.role !== "admin" && <button type="submit" className="btn" disabled={locked || conflict || !changed}>Simpan perubahan</button>}</form>
+          <section className="panel stack"><h2>Sesi masuk</h2><p className="muted">Keluarkan akun ini dari semua perangkat.</p><button type="button" className="btn btn--danger-soft" disabled={locked} onClick={() => { setActionError(""); setDialog("revoke"); }}>Cabut semua sesi</button></section>
+        </div>
+      </div>
+      <ConfirmDialog open={dialog === "save"} title={`${active ? "Aktifkan" : "Nonaktifkan"} ${account.email}?`} confirmLabel={active ? "Aktifkan akun" : "Nonaktifkan akun"} danger={!active} busy={busy} error={actionError} onConfirm={() => void save(active)} onClose={() => setDialog(null)}>
+        <p>{active ? "Pengguna bisa masuk lagi dengan password yang sama." : "Akun langsung keluar dari semua perangkat. Datanya tidak dihapus, dan akun bisa diaktifkan lagi."}</p></ConfirmDialog>
+      <ConfirmDialog open={dialog === "revoke"} title="Cabut semua sesi?" confirmLabel="Cabut semua sesi" danger busy={busy} error={actionError} onConfirm={() => void revoke()} onClose={() => setDialog(null)}>
+        <p>{account.email} harus masuk lagi di semua perangkatnya.{account.id === user?.id && " Anda juga akan keluar dari sesi ini."}</p></ConfirmDialog>
+    </div>}</AdminPage>
+  </>;
 }

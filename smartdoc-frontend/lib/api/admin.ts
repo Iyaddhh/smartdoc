@@ -1,9 +1,8 @@
 import { apiFetch } from "./client";
-import type { AdminAnalytics, Account, AccountDetail, AccountUpdate, AdminAudit, AuditFilters, AdminOverview, AdminProcess, PageResult, ServiceHealth, ServiceSettings } from "./admin-types";
+import type { AdminAnalytics, Account, AccountDetail, AccountUpdate, AdminAudit, AuditFilters, AdminProcess, PageResult, ServiceHealth, ServiceSettings } from "./admin-types";
 
 export const listAccounts = (search: string, page: number) => apiFetch<PageResult<Account>>(`/api/admin/users?${new URLSearchParams({ search, page: String(page) })}`);
 export const getAccount = (id: string) => apiFetch<AccountDetail>(`/api/admin/users/${encodeURIComponent(id)}`);
-export const getAdminOverview = () => apiFetch<AdminOverview>("/api/admin/overview");
 export const listAdminAudit = (page: number, filters?: AuditFilters) => {
   const params = new URLSearchParams({ page: String(page) });
   for (const [key, value] of Object.entries(filters || {})) if (value) params.set(key, value);

@@ -1,32 +1,34 @@
-import type { ComponentProps, ReactNode } from "react";
-import { CheckCircle2 } from "lucide-react";
-import PageHeading from "@/components/ui/PageHeading";
-import styles from "./tools.module.css";
+import type { FormEvent, ReactNode } from "react";
+import { ShieldCheck } from "lucide-react";
+import { ErrorText } from "@/components/ui/Notice";
 
-export function ToolPage({ className = "", ...props }: ComponentProps<"div">) {
-  return <div {...props} className={`animate-fade-in ${styles.page} ${className}`} />;
+/** First step of a tool: only the drop area is shown until a file is chosen. */
+export function EmptyTool({ guest, children, error }: { guest: boolean; children: ReactNode; error?: string | null }) {
+  return <div className="stack">{children}<ErrorText>{error}</ErrorText><PrivacyLine guest={guest} center /></div>;
 }
 
-export function ToolHeader({ title, description, actions, align = "start" }: {
-  title: string; description: string; actions?: ReactNode; align?: "start" | "end";
-}) {
-  return <div className={`page-header ${styles.header}`} data-align={align}>
-    <PageHeading title={title} description={description} />
-    {actions}
-  </div>;
+function PrivacyLine({ guest, center = false }: { guest: boolean; center?: boolean }) {
+  return <p className={`privacy hint${center ? " privacy--center" : ""}`}><ShieldCheck size={17} aria-hidden="true" />{guest ? "Salinan di server dihapus setelah hasil dikirim." : "Hanya Anda yang bisa membuka hasilnya."}</p>;
 }
 
-export function ToolStack({ gap = 16, className = "", ...props }: ComponentProps<"div"> & {
-  gap?: 6 | 8 | 10 | 12 | 14 | 16 | 20 | 24 | 28 | 32;
+export function WorkForm({ label, stage, children, submitLabel, disabled, locked, error, guest, onSubmit }: {
+  label: string; stage: ReactNode; children: ReactNode; submitLabel: string; disabled: boolean; locked: boolean; error?: string | null; guest: boolean; onSubmit: () => void;
 }) {
-  return <div {...props} data-gap={gap} className={`${styles.stack} ${className}`} />;
+  return <form className="workbench" aria-label={label} onSubmit={(event: FormEvent) => { event.preventDefault(); if (!disabled && !locked) onSubmit(); }}>
+    {stage}
+    <div className="panel stack">
+      <fieldset className="stack" disabled={locked}>{children}</fieldset>
+      <ErrorText>{error}</ErrorText>
+      <div className="action-bar"><button type="submit" className="btn btn--lg btn--block" disabled={disabled || locked}>{submitLabel}</button></div>
+      <PrivacyLine guest={guest} />
+    </div>
+  </form>;
 }
 
-export function ToolResultHeader({ title, description, appearance = "round" }: {
-  title: string; description: ReactNode; appearance?: "round" | "square";
+export function Options<T extends string>({ name, legend, value, options, onChange }: {
+  name: string; legend: string; value: T; options: readonly { value: T; label: string; hint?: string }[]; onChange: (value: T) => void;
 }) {
-  return <div className={styles.resultHeader} data-appearance={appearance}>
-    <div className={styles.resultIcon}><CheckCircle2 size={appearance === "square" ? 24 : 22} aria-hidden="true" /></div>
-    <div><h3>{title}</h3><p>{description}</p></div>
-  </div>;
+  return <fieldset><legend className="legend">{legend}</legend><div className="options">
+    {options.map((option) => <label key={option.value} className="option"><input type="radio" name={name} value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} /><span>{option.label}{option.hint && <small>{option.hint}</small>}</span></label>)}
+  </div></fieldset>;
 }

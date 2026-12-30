@@ -36,7 +36,7 @@ test("both image entry points reject oversized/corrupt images and release Blob U
     const validation = validator(result);
     const file = { name: "photo.PNG", size: 1024 };
     const expected = !result.error && result.width <= 10000;
-    assert.equal((await validation.validateImageFile(file)).valid, expected);
+    assert.equal((await validation.validateUpload(file, { accept: ".jpg,.jpeg,.png" })).valid, expected);
     assert.equal((await validation.validateUpload(file)).valid, expected);
     assert.equal(validation.revoked(), 2);
   }

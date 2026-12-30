@@ -47,7 +47,7 @@ def render_text(content: AuthMailContent, url: str, site_url: str) -> str:
 
 def render_html(content: AuthMailContent, url: str, site_url: str) -> str:
     u, site = escape(url, quote=True), escape(site_url, quote=True)
-    font = "Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+    font = "'Plus Jakarta Sans','Segoe UI',Roboto,Helvetica,Arial,sans-serif"
     return f"""<!DOCTYPE html>
 <html lang="id">
 <head>
@@ -56,27 +56,27 @@ def render_html(content: AuthMailContent, url: str, site_url: str) -> str:
 <meta name="color-scheme" content="light">
 <title>{escape(content.subject)}</title>
 </head>
-<body style="margin:0;padding:0;background:#f5f5f5;">
+<body style="margin:0;padding:0;background:#e6eeff;">
 <span style="display:none;max-height:0;overflow:hidden;opacity:0;">{escape(content.intro)}</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f5f5f5;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e6eeff;">
 <tr><td align="center" style="padding:32px 16px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
-<tr><td style="padding:0 4px 16px;font-family:{font};font-size:18px;font-weight:600;color:#0a0a0a;letter-spacing:-0.2px;">SmartDoc</td></tr>
-<tr><td style="background:#ffffff;border:1px solid #e5e5e5;border-radius:12px;padding:32px 28px;font-family:{font};color:#404040;">
-<h1 style="margin:0 0 12px;font-size:20px;line-height:28px;font-weight:600;color:#0a0a0a;">{escape(content.heading)}</h1>
+<tr><td style="padding:0 4px 16px;font-family:{font};font-size:22px;font-weight:700;color:#14213d;letter-spacing:-0.2px;">SmartDoc</td></tr>
+<tr><td style="background:#ffffff;border-radius:20px;padding:32px 28px;font-family:{font};color:#14213d;">
+<h1 style="margin:0 0 12px;font-size:23px;line-height:30px;font-weight:700;color:#14213d;">{escape(content.heading)}</h1>
 <p style="margin:0 0 24px;font-size:15px;line-height:24px;">{escape(content.intro)}</p>
 <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-<td style="border-radius:8px;background:#000000;">
-<a href="{u}" target="_blank" style="display:inline-block;padding:13px 24px;font-family:{font};font-size:15px;font-weight:600;line-height:18px;color:#ffffff;text-decoration:none;border-radius:8px;">{escape(content.button)}</a>
+<td style="border-radius:24px;background:#2349d8;">
+<a href="{u}" target="_blank" style="display:inline-block;padding:13px 24px;font-family:{font};font-size:15px;font-weight:600;line-height:18px;color:#ffffff;text-decoration:none;border-radius:24px;">{escape(content.button)}</a>
 </td></tr></table>
-<p style="margin:24px 0 0;font-size:13px;line-height:20px;color:#737373;">Tautan ini berlaku selama {LINK_MINUTES} menit dan hanya dapat digunakan sekali.</p>
-<p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#737373;">Jika tombol tidak berfungsi, salin dan buka tautan berikut di browser:<br>
-<a href="{u}" target="_blank" style="color:#1e40af;word-break:break-all;">{u}</a></p>
-<hr style="border:none;border-top:1px solid #e5e5e5;margin:24px 0;">
-<p style="margin:0;font-size:13px;line-height:20px;color:#737373;">{escape(content.safety)}</p>
+<p style="margin:24px 0 0;font-size:13px;line-height:20px;color:#51607a;">Tautan ini berlaku selama {LINK_MINUTES} menit dan hanya dapat digunakan sekali.</p>
+<p style="margin:16px 0 0;font-size:13px;line-height:20px;color:#51607a;">Jika tombol tidak berfungsi, salin dan buka tautan berikut di browser:<br>
+<a href="{u}" target="_blank" style="color:#2349d8;word-break:break-all;">{u}</a></p>
+<hr style="border:none;border-top:1px solid #e0e7f2;margin:24px 0;">
+<p style="margin:0;font-size:13px;line-height:20px;color:#51607a;">{escape(content.safety)}</p>
 </td></tr>
-<tr><td style="padding:16px 4px 0;font-family:{font};font-size:12px;line-height:18px;color:#737373;">
-{escape(FOOTER)}<br><a href="{site}" target="_blank" style="color:#737373;">{site}</a>
+<tr><td style="padding:16px 4px 0;font-family:{font};font-size:12px;line-height:18px;color:#51607a;">
+{escape(FOOTER)}<br><a href="{site}" target="_blank" style="color:#51607a;">{site}</a>
 </td></tr>
 </table>
 </td></tr>

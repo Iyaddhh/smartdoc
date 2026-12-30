@@ -1,15 +1,18 @@
 "use client";
 import { useCallback, useRef, useState } from "react";
-import { Pencil } from "lucide-react";
 import Link from "next/link";
+import { MoreHorizontal, RefreshCw, Search } from "lucide-react";
+import { RowsSkeleton } from "@/components/history/HistoryParts";
+import Notice, { ErrorText } from "@/components/ui/Notice";
 import PageHeading from "@/components/ui/PageHeading";
-import { Pagination } from "@/components/admin/shared";
+import Pagination from "@/components/ui/Pagination";
+import StatePanel from "@/components/ui/StatePanel";
 import { deleteSupport, listSupport, supportHref, updateSupportStatus, type SupportFilters, type Ticket } from "@/lib/api/support";
+import { dateTime } from "@/lib/format";
 import { notifySupportChanged, useSupportData } from "@/hooks/useSupportData";
 import CreateTicket from "./CreateTicket";
 import SupportActionsDialog, { type SupportActionStep } from "./SupportActionsDialog";
-import { Status, SupportError, statusLabels, kindLabels, time } from "./shared";
-import styles from "./support.module.css";
+import { Status, statusLabels, kindLabels } from "./shared";
 
 const empty:SupportFilters={search:"",status:"",kind:"",unread:false};
 export default function SupportList({admin=false}:{admin?:boolean}) {
@@ -45,30 +48,37 @@ export default function SupportList({admin=false}:{admin?:boolean}) {
       }
     } finally {guard.current=false;setBusy(false);}
   }
-  return <section className={`workspace-page ${styles.stack}`}>
-    <div className={`admin-page-heading ${styles.row}`}><PageHeading title={admin?"Bantuan & Feedback":"Pusat Bantuan"} description={admin?"Tanggapi kendala, pertanyaan, dan saran yang dikirim pengguna.":"Kirim laporan dan lanjutkan percakapan dengan Tim SmartDoc."}/><div className={styles.row}>{!admin&&<CreateTicket/>}<button type="button" onClick={reload} disabled={loading||busy}>{loading?"Memuat…":"Perbarui tiket"}</button></div></div>
-    <h2>{admin?"Antrean tiket":"Tiket saya"}</h2>
-    <form className="workspace-toolbar" onSubmit={event=>{event.preventDefault();setFilters({...draft,search:draft.search.trim()});setPage(1);}}>
-      <label>Cari tiket<input type="search" name="search" maxLength={160} placeholder={admin?"Judul, nomor, atau email":"Judul atau nomor tiket"} value={draft.search} onChange={event=>setDraft({...draft,search:event.target.value})}/></label>
-      <label>Status<select name="status" value={draft.status} onChange={event=>setDraft({...draft,status:event.target.value})}><option value="">Semua status</option>{Object.entries(statusLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-      <label>Jenis<select name="kind" value={draft.kind} onChange={event=>setDraft({...draft,kind:event.target.value})}><option value="">Semua jenis</option>{Object.entries(kindLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-      <label className="check-label"><input type="checkbox" name="unread" checked={draft.unread} onChange={event=>setDraft({...draft,unread:event.target.checked})}/>Belum dibaca</label>
-      <button type="submit" disabled={loading}>Terapkan</button><button type="button" disabled={loading} onClick={()=>{setDraft(empty);setFilters(empty);setPage(1);}}>Reset filter</button>
+  const filtered = Boolean(filters.search || filters.status || filters.kind || filters.unread);
+  const apply = (next: SupportFilters) => { setDraft(next); setFilters({ ...next, search: next.search.trim() }); setPage(1); };
+  return <>
+    <PageHeading title={admin ? "Tiket bantuan" : "Bantuan"} description={admin ? "Tanggapi kendala, pertanyaan, dan saran dari pengguna." : "Laporkan kendala, tanyakan sesuatu, atau kirim saran."}
+      actions={<><button type="button" className="icon-btn" aria-label="Perbarui daftar tiket" title="Perbarui" onClick={reload} disabled={loading || busy}><RefreshCw size={19} aria-hidden="true" /></button>{!admin && <CreateTicket />}</>} />
+    <form className="filters" onSubmit={event => { event.preventDefault(); apply(draft); }}>
+      <label className="input-search"><span className="sr-only">Cari tiket</span><Search size={19} aria-hidden="true" /><input className="input" type="search" name="search" maxLength={160} placeholder={admin ? "Judul, nomor, atau email" : "Judul atau nomor tiket"} value={draft.search} onChange={event => setDraft({ ...draft, search: event.target.value })} /></label>
+      <select className="input" name="status" aria-label="Status" value={draft.status} onChange={event => apply({ ...draft, status: event.target.value })}><option value="">Semua status</option>{Object.entries(statusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+      <select className="input" name="kind" aria-label="Jenis" value={draft.kind} onChange={event => apply({ ...draft, kind: event.target.value })}><option value="">Semua jenis</option>{Object.entries(kindLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+      <button type="submit" className="btn btn--soft" disabled={loading}>Cari</button>
+      <label className="check filters__check"><input type="checkbox" name="unread" checked={draft.unread} onChange={event => apply({ ...draft, unread: event.target.checked })} />Hanya yang belum dibaca</label>
     </form>
-    <SupportError message={error}/>
-    {step===null&&<SupportError message={actionError}/>}
-    {conflict&&step===null&&<p className={styles.notice}>Perbarui tiket dan periksa status terbaru sebelum menjalankan aksi lagi.</p>}
-    {notice&&<p role="status" className={styles.notice}>{notice}</p>}
-    {loading&&!data&&<p role="status">Memuat tiket…</p>}
-    <div className={styles.stack} aria-busy={loading}>{data?.items.map(ticket=><article key={ticket.id} className={`workspace-card ${styles.card}`}>
-      <div className={`${styles.row} ${styles.between}`}><span className={styles.meta}>{ticket.number} · {kindLabels[ticket.kind]}</span><div className={styles.row}><Status value={ticket.status}/>{admin&&<button type="button" className={`ui-button ${styles.actionTrigger}`} title="Aksi tiket" aria-haspopup="dialog" aria-label={`Aksi tiket ${ticket.number}`} disabled={busy||loading||conflict} onClick={()=>openActions(ticket)}><Pencil size={18} aria-hidden="true"/></button>}</div></div>
-      <h2><Link className={styles.link} href={`${supportHref(admin)}/${ticket.id}`}>{ticket.title}</Link></h2>
-      {ticket.owner&&<p className={styles.meta}>{ticket.owner.name} · {ticket.owner.email}</p>}
-      <p className={styles.meta}>Diperbarui {time(ticket.updated_at)} · {ticket.message_count} pesan{ticket.unread?" · Belum dibaca":""}</p>
-    </article>)}</div>
-    {!loading&&!error&&data&&!data.items.length&&<p>Tidak ada tiket yang sesuai filter.</p>}
-    {data&&<Pagination data={data} page={page} onChange={setPage} disabled={loading}/>}
-    {admin&&selected&&<SupportActionsDialog ticket={selected} step={step} onSelect={setStep} onClose={closeActions}
-      onConfirm={()=>void confirmAction()} onReload={reload} busy={busy} disabled={loading} error={actionError} conflict={conflict}/>}
-  </section>;
+    {step === null && <ErrorText>{actionError}</ErrorText>}
+    {conflict && step === null && <Notice tone="warn">Perbarui daftar dan periksa status terbaru sebelum mencoba lagi.</Notice>}
+    {notice && <Notice tone="ok">{notice}</Notice>}
+    {error && !data ? <StatePanel kind="failed" title="Tiket belum bisa dimuat" role="alert" actions={<button type="button" className="btn" onClick={reload}>Muat ulang</button>}><p>{error}</p></StatePanel>
+      : !data ? <RowsSkeleton />
+        : !data.items.length ? filtered ? <StatePanel kind="lost" title="Tidak ada yang cocok" actions={<button type="button" className="btn btn--soft" onClick={() => apply(empty)}>Hapus filter</button>}><p>Coba kata kunci atau filter lain.</p></StatePanel>
+          : <StatePanel kind="empty" title="Belum ada tiket"><p>{admin ? "Tiket baru dari pengguna akan muncul di sini." : "Kalau ada kendala atau saran, buat tiket pertama Anda."}</p></StatePanel>
+          : <><ul className="list tickets" aria-busy={loading}>{data.items.map(ticket => <li key={ticket.id}>
+            <span className={`ticket-dot${ticket.unread ? " is-unread" : ""}`} aria-hidden="true" />
+            <Link href={`${supportHref(admin)}/${ticket.id}`} className="file__text">
+              <strong>{ticket.title}{ticket.unread && <span className="sr-only"> (belum dibaca)</span>}</strong>
+              <small>{ticket.number}, {kindLabels[ticket.kind]}{ticket.owner ? `, ${ticket.owner.email}` : ""}</small>
+              <small>{ticket.message_count} pesan, {dateTime(ticket.updated_at)}</small>
+            </Link>
+            <Status value={ticket.status} />
+            {admin && <button type="button" className="icon-btn" aria-haspopup="dialog" aria-label={`Tindakan untuk tiket ${ticket.number}`} disabled={busy || loading || conflict} onClick={() => openActions(ticket)}><MoreHorizontal size={20} aria-hidden="true" /></button>}
+          </li>)}</ul>
+            <Pagination page={page} totalItems={data.total} pageSize={data.page_size} noun="tiket" loading={loading} onPageChange={setPage} /></>}
+    {admin && selected && <SupportActionsDialog ticket={selected} step={step} onSelect={setStep} onClose={closeActions}
+      onConfirm={() => void confirmAction()} onReload={reload} busy={busy} disabled={loading} error={actionError} conflict={conflict} />}
+  </>;
 }

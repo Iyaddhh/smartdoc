@@ -1,4 +1,4 @@
-import GuestToolPage from "@/components/GuestToolPage";
+import PagesTool from "@/components/tools/PagesTool";
 
-export const metadata = { title: "Nomor halaman PDF — SmartDoc" };
-export default function Page() { return <GuestToolPage tool="page_numbers" />; }
+export const metadata = { title: "Nomor halaman" };
+export default function Page() { return <PagesTool tool="page_numbers" guest />; }

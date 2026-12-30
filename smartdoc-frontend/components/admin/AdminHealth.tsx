@@ -1,20 +1,29 @@
 "use client";
+import { CheckCircle2, CircleAlert, TriangleAlert } from "lucide-react";
+import Notice from "@/components/ui/Notice";
 import { getServiceHealth } from "@/lib/api/admin";
-import { AdminHeading, ErrorMessage, dateTime, sizeLabel, useAdminResource } from "./shared";
+import { dateTime } from "@/lib/format";
+import { AdminPage, sizeLabel, useAdminResource } from "./shared";
+
+const levels = { ok: { label: "Normal", tone: "badge--green", icon: <CheckCircle2 size={22} className="tone-ok" aria-hidden="true" /> }, fallback: { label: "Cadangan", tone: "badge--amber", icon: <TriangleAlert size={22} className="tone-warn" aria-hidden="true" /> }, bad: { label: "Perlu diperiksa", tone: "badge--red", icon: <CircleAlert size={22} className="tone-bad" aria-hidden="true" /> } };
 
 export default function AdminHealth() {
-  const { data, error, loading, refresh } = useAdminResource(getServiceHealth);
-  const checks = data ? [
-    { title: "Backend", ready: data.backend, detail: "API admin berhasil merespons." },
-    { title: "Database", ready: data.database, detail: "Koneksi dan query pemeriksaan berhasil." },
-    { title: "Penyimpanan", ready: data.storage.available && data.storage.writable && !data.storage.low_space, detail: data.storage.free_bytes !== null ? `${sizeLabel(data.storage.free_bytes)} ruang kosong dari ${sizeLabel(data.storage.total_bytes || 0)}. ${data.storage.writable ? "Izin tulis tersedia." : "Izin tulis tidak tersedia."}` : "Penyimpanan tidak dapat diperiksa." },
-    { title: "LibreOffice", ready: data.engines.libreoffice, detail: "Diperlukan untuk konversi Office ke PDF. Pemeriksaan mendeteksi executable." },
-    { title: "Renderer PDF", ready: data.engines.pdf_renderer, detail: "PyMuPDF untuk konversi gambar dan pratinjau PDF." },
-    { title: "Ghostscript", ready: data.engines.ghostscript, optional: true, detail: "Optimasi PDF tambahan. Jalur Python tetap tersedia jika engine ini tidak terdeteksi." },
-    { title: "pngquant", ready: data.engines.pngquant, optional: true, detail: "Optimasi PNG tambahan. Pillow tetap tersedia sebagai jalur cadangan." },
+  const resource = useAdminResource(getServiceHealth);
+  const { data } = resource;
+  const storage = data?.storage;
+  const checks = data && storage ? [
+    { title: "Backend", ready: data.backend, detail: "API merespons." },
+    { title: "Database", ready: data.database, detail: data.database ? "Koneksi berhasil." : "Koneksi gagal." },
+    { title: "Penyimpanan", ready: storage.available && storage.writable && !storage.low_space, detail: storage.free_bytes === null ? "Penyimpanan tidak bisa diperiksa." : `${sizeLabel(storage.free_bytes)} kosong dari ${sizeLabel(storage.total_bytes || 0)}.${storage.writable ? "" : " Tidak bisa ditulisi."}` },
+    { title: "LibreOffice", ready: data.engines.libreoffice, detail: "Untuk mengubah Office ke PDF." },
+    { title: "Pembaca PDF", ready: data.engines.pdf_renderer, detail: "Untuk gambar dan pratinjau PDF." },
+    { title: "Ghostscript", ready: data.engines.ghostscript, optional: true, detail: data.engines.ghostscript ? "Kompresi PDF tambahan." : "Tidak ditemukan. Kompresi PDF memakai cara cadangan." },
+    { title: "pngquant", ready: data.engines.pngquant, optional: true, detail: data.engines.pngquant ? "Kompresi PNG tambahan." : "Tidak ditemukan. Kompresi PNG memakai cara cadangan." },
   ] : [];
-  return <section className="workspace-page"><AdminHeading title="Kondisi layanan" description="Pemeriksaan saat diminta untuk komponen layanan, tanpa membaca isi dokumen." refresh={refresh} loading={loading} /><ErrorMessage message={error} />
-    <div className="admin-health-grid">{checks.map((check) => <article className="workspace-card" key={check.title}><div className="section-heading"><h2>{check.title}</h2><p>{check.detail}</p></div><span className={`badge ${check.ready ? "badge-done" : check.optional ? "badge-neutral" : "badge-failed"}`}>{check.ready ? "Tersedia" : check.optional ? "Menggunakan cadangan" : "Perlu perhatian"}</span></article>)}</div>
-    {data && <p className="field-hint">Diperiksa {dateTime(data.checked_at)}. Status engine menunjukkan deteksi komponen, bukan pengujian setiap format dokumen. Jika API tidak dapat dihubungi, status tidak dapat diperbarui.</p>}
-  </section>;
+  const broken = checks.filter((check) => !check.ready && !check.optional).length;
+  return <AdminPage title="Kondisi layanan" resource={resource}>{data && <div className="stack">
+    <Notice tone={broken ? "bad" : "ok"} title={broken ? `${broken} bagian perlu diperiksa` : "Layanan berjalan normal"}>Diperiksa {dateTime(data.checked_at)}.</Notice>
+    <ul className="list">{checks.map((check) => { const level = levels[check.ready ? "ok" : check.optional ? "fallback" : "bad"]; return <li key={check.title}>{level.icon}<div className="file__text"><strong>{check.title}</strong><small>{check.detail}</small></div><span className={`badge ${level.tone}`}>{level.label}</span></li>; })}</ul>
+    <p className="hint">Pemeriksaan ini memastikan komponennya ada, bukan menguji setiap format dokumen.</p>
+  </div>}</AdminPage>;
 }

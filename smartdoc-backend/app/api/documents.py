@@ -185,7 +185,7 @@ async def download_document(
         logger.warning(f"Path traversal attempt blocked: {file_path}")
         return fail_response("Akses file tidak diizinkan.", status_code=403)
 
-    download_name = doc.custom_name or os.path.basename(file_path)
+    download_name = result_filename(doc)
     return FileResponse(
         path=real_file_path,
         filename=download_name,
@@ -349,7 +349,7 @@ async def batch_download_documents(
                 if not download_available(doc):
                     continue
 
-                base_name = doc.custom_name or os.path.basename(file_path)
+                base_name = result_filename(doc)
                 stem, ext = os.path.splitext(base_name)
                 final_name = base_name
                 counter = 1
@@ -377,6 +377,15 @@ async def batch_download_documents(
         background=BackgroundTask(os.remove, temp_zip_path),
     )
 
+
+
+def result_filename(doc: Document) -> str:
+    """A renamed result keeps the extension of the stored file, so it still opens after download."""
+    stored = os.path.basename(doc.output_file)
+    extension = os.path.splitext(stored)[1]
+    if not doc.custom_name:
+        return stored
+    return doc.custom_name if doc.custom_name.lower().endswith(extension.lower()) else doc.custom_name + extension
 
 
 def _doc_to_dict(doc: Document) -> dict:

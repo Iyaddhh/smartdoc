@@ -1,19 +1,16 @@
 "use client";
 
 import { useState, type ComponentProps } from "react";
-import { Eye, EyeOff, LockKeyhole, Mail, Search } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 
-export default function TextField({ type = "text", className, disabled, ...props }: ComponentProps<"input">) {
+/** Text input; passwords get a show/hide control. */
+export default function TextField({ type = "text", className = "", disabled, ...props }: ComponentProps<"input">) {
   const [visible, setVisible] = useState(false);
-  const password = type === "password";
-  const Icon = password ? LockKeyhole : type === "email" ? Mail : type === "search" ? Search : null;
-  return <div className={`field-shell${disabled ? " field-shell--disabled" : ""}`}>
-    {Icon && <Icon className="field-leading" size={17} strokeWidth={1.75} aria-hidden="true" />}
-    <input {...props} className={`field-control${className ? " " + className : ""}`} type={password && visible ? "text" : type} disabled={disabled} />
-    {password && <button className="field-reveal" type="button" disabled={disabled}
-      aria-label={visible ? "Sembunyikan password" : "Tampilkan password"} aria-pressed={visible}
-      onClick={() => setVisible((previous) => !previous)}>
-      {visible ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
-    </button>}
-  </div>;
+  if (type !== "password") return <input {...props} type={type} disabled={disabled} className={`input ${className}`} />;
+  return <span className="input-reveal">
+    <input {...props} type={visible ? "text" : "password"} disabled={disabled} className={`input ${className}`} />
+    <button type="button" disabled={disabled} aria-label={visible ? "Sembunyikan password" : "Tampilkan password"} aria-pressed={visible} onClick={() => setVisible((value) => !value)}>
+      {visible ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
+    </button>
+  </span>;
 }

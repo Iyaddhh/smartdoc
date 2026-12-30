@@ -89,3 +89,11 @@ async def test_guest_and_revoked_session_cannot_read_private_content(accounts):
         # This browser still has its old cookies; revocation must be server-side.
         for path in paths:
             assert (await second_session.get(path)).status_code == 401
+
+
+@pytest.mark.parametrize("name,expected", [("Laporan akhir", "Laporan akhir.pdf"), ("Laporan.PDF", "Laporan.PDF"),
+                                           ("Versi 1.2", "Versi 1.2.pdf"), (None, "stored.pdf")])
+def test_renamed_result_downloads_with_the_stored_extension(name, expected):
+    from types import SimpleNamespace
+    from app.api.documents import result_filename
+    assert result_filename(SimpleNamespace(custom_name=name, output_file="/data/results/stored.pdf")) == expected

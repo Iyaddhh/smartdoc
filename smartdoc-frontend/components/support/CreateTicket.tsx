@@ -1,12 +1,14 @@
 "use client";
 import { useId, useRef, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Modal from "@/components/ui/Modal";
+import { ErrorText } from "@/components/ui/Notice";
+import Segmented from "@/components/ui/Segmented";
 import { createSupport, supportHref, type SupportKind, type TicketInput } from "@/lib/api/support";
 import { notifySupportChanged } from "@/hooks/useSupportData";
-import { kindLabels, SupportError } from "./shared";
-import styles from "./support.module.css";
+
+const kinds = [["issue", "Kendala"], ["question", "Pertanyaan"], ["feedback", "Saran"]] as const;
 
 export default function CreateTicket() {
   const router=useRouter();
@@ -28,19 +30,19 @@ export default function CreateTicket() {
     } finally {guard.current=false;setBusy(false);}
   }
   return <>
-    <button type="button" className="btn btn-primary" aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)}><Plus size={16} aria-hidden="true"/>Buat tiket</button>
-    <Modal open={open} onClose={busy?undefined:()=>setOpen(false)} className={styles.createModal} aria-labelledby={titleId} aria-describedby={descriptionId}>
-    <form onSubmit={submit} className={`workspace-card workspace-form ${styles.card} ${styles.createPanel}`}>
-    <div className={`${styles.row} ${styles.between}`}><h2 id={titleId}>Buat tiket bantuan</h2><button type="button" className={styles.close} aria-label="Tutup form tiket bantuan" disabled={busy} onClick={()=>setOpen(false)}><X size={18} aria-hidden="true"/></button></div>
-    <p id={descriptionId} className="field-hint">Jelaskan kendala, pertanyaan, atau saran. Jangan kirim password, token, atau isi dokumen pribadi. Maksimal 10 tiket belum selesai.</p>
-    <fieldset disabled={busy||!!attempt}>
-      <label>Judul<input name="title" data-modal-autofocus minLength={3} maxLength={160} required value={title} onChange={event=>setTitle(event.target.value)} /></label>
-      <label>Jenis laporan<select name="kind" value={kind} onChange={event=>setKind(event.target.value as SupportKind)}>{Object.entries(kindLabels).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-      <label>Penjelasan<textarea name="body" required maxLength={5000} value={body} onChange={event=>setBody(event.target.value)} /></label>
-      <p className="field-hint">{body.length}/5.000 karakter. Lampiran belum tersedia.</p>
-    </fieldset>
-    <SupportError message={error}/><div className={styles.row}><button className="btn btn-primary" type="submit" disabled={busy}>{busy?"Mengirim…":attempt?"Coba kirim lagi":"Kirim tiket"}</button><button type="button" className="btn btn-secondary" disabled={busy} onClick={()=>setOpen(false)}>Tutup</button></div>
-  </form>
-  </Modal>
+    <button type="button" className="btn" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}><Plus size={19} aria-hidden="true" />Buat tiket</button>
+    <Modal open={open} onClose={busy ? undefined : () => setOpen(false)} aria-labelledby={titleId} aria-describedby={descriptionId}>
+      <form onSubmit={submit} className="dialog dialog--wide" aria-busy={busy}>
+        <h2 id={titleId}>Buat tiket</h2>
+        <p id={descriptionId} className="muted">Jelaskan kendala, pertanyaan, atau saran. Paling banyak 10 tiket yang belum selesai.</p>
+        <fieldset className="stack" disabled={busy || !!attempt}>
+          <label className="field">Judul<input className="input" name="title" data-modal-autofocus minLength={3} maxLength={160} required value={title} onChange={event => setTitle(event.target.value)} /></label>
+          <div className="field"><span>Jenis</span><Segmented label="Jenis tiket" value={kind} options={kinds} onChange={setKind} disabled={busy || !!attempt} /></div>
+          <label className="field">Penjelasan<textarea className="input" name="body" rows={5} required maxLength={5000} value={body} onChange={event => setBody(event.target.value)} /><small>{body.length} dari 5.000 karakter. Jangan kirim password atau dokumen pribadi.</small></label>
+        </fieldset>
+        <ErrorText>{error}</ErrorText>
+        <div className="dialog__actions"><button type="button" className="btn btn--soft" disabled={busy} onClick={() => setOpen(false)}>Tutup</button><button className="btn" type="submit" disabled={busy} aria-busy={busy}>{busy ? "Mengirim…" : attempt ? "Kirim ulang" : "Kirim tiket"}</button></div>
+      </form>
+    </Modal>
   </>;
 }

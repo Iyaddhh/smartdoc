@@ -1,9 +1,10 @@
 import type { ApiResponse } from "./types";
 import { handleUnauthorized } from "../auth-token";
-import { sessionFetch } from "../session";
+import { sessionFetch, type SessionInit } from "../session";
+import { UPLOAD_CANCELLED, UploadCancelled } from "../upload-request";
 export { API_BASE } from "../session";
 
-export async function apiFetch<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
+export async function apiFetch<T>(path: string, init?: SessionInit): Promise<ApiResponse<T>> {
   const mutation = !["GET", "HEAD", "OPTIONS"].includes((init?.method || "GET").toUpperCase());
   try {
     const headers = new Headers(init?.headers);
@@ -55,7 +56,9 @@ export async function apiFetch<T>(path: string, init?: RequestInit): Promise<Api
       error: "INVALID_RESPONSE",
       outcomeUnknown: mutation,
     };
-  } catch {
+  } catch (error) {
+    // A cancelled upload never reached the server completely, so its outcome is known.
+    if (error instanceof UploadCancelled) return { success: false, data: null, message: "Unggahan dibatalkan.", error: UPLOAD_CANCELLED, outcomeUnknown: false };
     return {
       success: false,
       data: null,

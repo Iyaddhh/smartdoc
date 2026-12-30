@@ -1,7 +1,10 @@
-import PdfPageTool from "@/components/tools/PdfPageTool";
+import PagesTool from "@/components/tools/PagesTool";
 import { readSourceParam } from "@/lib/result-chain";
 
-export default async function PageNumbersPage({ searchParams }: { searchParams: Promise<{ source?: string | string[] }> }) {
+export const metadata = { title: "Nomor halaman" };
+
+/** ?source= continues an earlier result of the same account (FR-11). */
+export default async function Page({ searchParams }: { searchParams: Promise<{ source?: string | string[] }> }) {
   const source = readSourceParam((await searchParams).source);
-  return <PdfPageTool key={source ?? "upload"} tool="page_numbers" initialSourceId={source} />;
+  return <PagesTool key={source ?? "upload"} tool="page_numbers" guest={false} initialSourceId={source} />;
 }

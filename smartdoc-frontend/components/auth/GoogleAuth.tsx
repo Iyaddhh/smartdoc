@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { sessionFetch } from "@/lib/session";
 import { googleAuthorizationUrl, googleReturnError } from "@/lib/google-auth";
-import styles from "./google-auth.module.css";
+import Notice, { ErrorText } from "@/components/ui/Notice";
 
-export default function GoogleAuth({ intent = "login", linked = false, disabled = false, onBusyChange }: {
-  intent?: "login" | "link"; linked?: boolean; disabled?: boolean; onBusyChange: (busy: boolean) => void;
+export default function GoogleAuth({ intent = "login", linked = false, disabled = false, framed = false, onBusyChange }: {
+  intent?: "login" | "link"; linked?: boolean; disabled?: boolean; framed?: boolean; onBusyChange: (busy: boolean) => void;
 }) {
   const [phase, setPhase] = useState<"loading" | "ready" | "disabled" | "error">("loading");
   const [error, setError] = useState("");
@@ -58,17 +58,17 @@ export default function GoogleAuth({ intent = "login", linked = false, disabled 
   }
 
   if (phase === "disabled" && !error && !linked) return null;
-  return <section className={styles.group} aria-label={intent === "link" ? "Akun Google" : "Login dengan Google"}>
+  return <section className={framed ? "panel stack" : "stack stack--sm"} aria-label={intent === "link" ? "Akun Google" : "Masuk dengan Google"}>
     {intent === "link" && <h2>Akun Google</h2>}
-    {error && <p role="alert" className="guest-error">{error}</p>}
-    {linked ? <p role="status">Google sudah terhubung. Anda dapat masuk menggunakan Google atau metode akun sebelumnya.</p>
+    <ErrorText>{error}</ErrorText>
+    {linked ? <Notice tone="ok">Google sudah terhubung. Anda bisa masuk dengan Google atau password.</Notice>
       : phase === "ready" ? <>
-        <button type="button" className={styles.googleButton} onClick={start} disabled={disabled || busy} aria-busy={busy}>
+        {intent === "link" && <p className="muted">Hubungkan akun Google dengan email yang sama, supaya bisa masuk tanpa mengetik password.</p>}
+        <button type="button" className="btn btn--light btn--google btn--block" onClick={start} disabled={disabled || busy} aria-busy={busy}>
           <Image src="/google-g.png" alt="" width={20} height={20} />
           <span>{busy ? "Menghubungkan…" : intent === "link" ? "Hubungkan Google" : "Lanjutkan dengan Google"}</span>
         </button>
-        {intent === "link" && <p>Gunakan akun Google dengan email yang sama seperti akun SmartDoc ini.</p>}
-      </> : phase === "loading" ? <p role="status">Memuat pilihan Google…</p>
-        : phase === "error" ? <div><p role="status">Pilihan Google belum dapat dimuat.</p><button type="button" disabled={disabled || busy} onClick={() => setRevision((value) => value + 1)}>Coba muat Google lagi</button></div> : null}
+      </> : phase === "loading" ? <span className="skeleton" style={{ height: 46, borderRadius: 23 }} role="status" aria-label="Memuat pilihan Google" />
+        : phase === "error" ? <div className="stack stack--sm"><p className="muted" role="status">Pilihan Google belum bisa dimuat.</p><button type="button" className="btn btn--soft btn--sm" disabled={disabled || busy} onClick={() => setRevision((value) => value + 1)}>Coba lagi</button></div> : null}
   </section>;
 }

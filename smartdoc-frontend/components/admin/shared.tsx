@@ -1,12 +1,11 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import type { ApiResponse } from "@/lib/api/types";
-import type { PageResult } from "@/lib/api/admin-types";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { RefreshCw } from "lucide-react";
 import PageHeading from "@/components/ui/PageHeading";
+import StatePanel from "@/components/ui/StatePanel";
+import { RowsSkeleton } from "@/components/history/HistoryParts";
+import type { ApiResponse } from "@/lib/api/types";
 
-export const toolLabels: Record<string, string> = { converter: "Konversi", compressor: "Kompresi", splitter: "Pisah halaman", merger: "Gabung berkas", watermark: "Watermark & sandi", organizer: "Atur halaman PDF", page_numbers: "Nomor halaman", other: "Lainnya" };
-export const statusLabels: Record<string, string> = { pending: "Menunggu", processing: "Diproses", done: "Selesai", failed: "Gagal", unknown: "Tidak diketahui" };
-export const dateTime = (date: string) => new Date(date).toLocaleString("id-ID");
 export const sizeLabel = (bytes: number) => bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 
 export function useAdminResource<T>(loader: () => Promise<ApiResponse<T>>) {
@@ -14,7 +13,7 @@ export function useAdminResource<T>(loader: () => Promise<ApiResponse<T>>) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
-  const refresh = useCallback(() => setRevision((v) => v + 1), []);
+  const refresh = useCallback(() => setRevision((value) => value + 1), []);
   useEffect(() => {
     let active = true;
     async function load() {
@@ -22,7 +21,7 @@ export function useAdminResource<T>(loader: () => Promise<ApiResponse<T>>) {
       const response = await loader();
       if (!active) return;
       if (response.success && response.data) { setData(response.data); setError(""); }
-      else { setData(null); setError(response.message || "Gagal memuat administrasi."); }
+      else { setData(null); setError(response.message || "Data belum bisa dimuat."); }
       setLoading(false);
     }
     void load(); return () => { active = false; };
@@ -30,12 +29,14 @@ export function useAdminResource<T>(loader: () => Promise<ApiResponse<T>>) {
   return { data, error, loading, refresh };
 }
 
-export function AdminHeading({ title, description, refresh, loading }: { title: string; description: string; refresh: () => void; loading: boolean }) {
-  return <div className="admin-page-heading"><PageHeading title={title} description={description} /><button type="button" onClick={refresh} disabled={loading}>{loading ? "Memuat…" : <span>Perbarui<span className="desktop-only"> data</span></span>}</button></div>;
+/** Heading, refresh and the loading/failed states that every administration page shares. */
+export function AdminPage({ title, description, actions, resource, children }: {
+  title: string; description?: string; actions?: ReactNode; resource: { data: unknown; error: string; loading: boolean; refresh: () => void }; children: ReactNode;
+}) {
+  const { data, error, loading, refresh } = resource;
+  return <>
+    <PageHeading title={title} description={description} actions={<>{actions}<button type="button" className="icon-btn" aria-label="Perbarui data" title="Perbarui" disabled={loading} onClick={refresh}><RefreshCw size={19} aria-hidden="true" /></button></>} />
+    {error ? <StatePanel kind="failed" title="Data belum bisa dimuat" role="alert" actions={<button type="button" className="btn" disabled={loading} onClick={refresh}>Muat ulang</button>}><p>{error}</p></StatePanel>
+      : !data ? <RowsSkeleton rows={5} /> : <div aria-busy={loading}>{children}</div>}
+  </>;
 }
-
-export function Pagination({ data, page, onChange, disabled }: { data: PageResult<unknown> | null; page: number; onChange: (value: number) => void; disabled: boolean }) {
-  return <div className="workspace-toolbar workspace-pager"><button disabled={disabled || page <= 1} onClick={() => onChange(page - 1)}>Sebelumnya</button><span>Halaman {page} · {data?.total ?? 0} data</span><button disabled={disabled || !data || page * data.page_size >= data.total} onClick={() => onChange(page + 1)}>Berikutnya</button></div>;
-}
-
-export function ErrorMessage({ message }: { message: string }) { return message ? <p role="alert" className="guest-error">{message}</p> : null; }

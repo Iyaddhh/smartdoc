@@ -73,6 +73,8 @@ function controllerHarness() {
     if (name.includes("useJobPolling")) return {useJobPolling: (_id, options) => { callbacks = options; return poll; }};
     if (name.includes("process-request")) return contracts;
     if (name.includes("success-feedback")) return feedback;
+    if (name.includes("useUpload")) return {useUpload: () => ({progress: null, begin: () => ({}), end() {}, cancel() {}})};
+    if (name.includes("upload-request")) return {UPLOAD_CANCELLED: "UPLOAD_CANCELLED"};
     return {showToast: (...args) => toasts.push(args)};
   }});
   return {poll, toasts, render: () => state.render(() => controller.useToolProcess({successMessage: "Selesai"})), done: job => callbacks.onDone(job)};
@@ -198,7 +200,7 @@ test("accepted process requires HTTP 202 and valid job/document identifiers", ()
 test("transport conceals raw network/server exceptions and distinguishes unknown mutations", async () => {
   const secret = "synthetic-private-stack-and-path";
   for (const method of ["GET", "POST"]) {
-    const client = load("../lib/api/client.ts", {require: () => ({sessionFetch: async () => {throw new Error(secret);}})});
+    const client = load("../lib/api/client.ts", {require: () => ({sessionFetch: async () => {throw new Error(secret);}, UploadCancelled: class {}})});
     const response = await client.apiFetch("/synthetic", {method});
     assert.equal(JSON.stringify(response).includes(secret), false);
     assert.equal(response.outcomeUnknown, method === "POST");

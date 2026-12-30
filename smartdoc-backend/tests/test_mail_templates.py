@@ -26,7 +26,7 @@ def test_subject_parts_and_content(purpose, subject, button, safety):
         assert url in body and button in body and safety in body
         assert "30 menit" in body and "Mohon tidak membalas email ini." in body
         assert "https://smartdoc.example.test" in body
-    assert f'href="{url}"' in html and "background:#000000" in html
+    assert f'href="{url}"' in html and "background:#2349d8" in html
 
 
 def test_html_escapes_url_and_has_no_external_assets_or_script():

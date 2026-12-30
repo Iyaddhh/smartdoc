@@ -51,18 +51,6 @@ export async function renameDocument(docId: string, customName: string): Promise
   });
 }
 
-export async function deleteDocument(docId: string): Promise<ApiResponse<null>> {
-  return apiFetch(`/api/documents/${docId}`, { method: "DELETE" });
-}
-
-export async function batchDeleteDocuments(docIds: string[]): Promise<ApiResponse<{ deleted_count: number }>> {
-  return apiFetch("/api/documents/batch-delete", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids: docIds }),
-  });
-}
-
 export async function batchDownloadDocuments(docIds: string[]): Promise<Blob> {
   const { blob } = await fetchFile("/api/documents/batch-download", undefined, {
     method: "POST",
@@ -74,5 +62,4 @@ export async function batchDownloadDocuments(docIds: string[]): Promise<Blob> {
   return blob;
 }
 
-export const permanentlyDeleteDocument = (id:string) => apiFetch<null>(`/api/documents/${encodeURIComponent(id)}/permanent`,{method:"DELETE"});
 export const permanentlyDeleteDocuments = (ids:string[]) => apiFetch<{deleted_count:number}>("/api/documents/batch-permanent-delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids})});

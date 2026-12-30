@@ -1,9 +1,5 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
-const ts = require("typescript");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const { load } = require("./helpers.cjs");
@@ -41,49 +37,26 @@ test("completion requires a real downloadable output and errors take precedence"
   assert.equal(processingProgress({ status: "unknown", progress: 25 }, false).status, "failed");
 });
 
-function processingModal() {
-  const file = path.join(__dirname, "../components/ProcessingModal.tsx");
-  const source = fs.readFileSync(file, "utf8");
-  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  const exports = {};
-  vm.runInNewContext(code, { exports, require: (name) => {
-    if (name === "@/components/ui/Modal") return { default: ({ children, open, ...props }) => React.createElement("dialog", { ...props, open }, children) };
-    if (name === "@/components/ProcessRecovery") return { default: () => React.createElement("p", null, "Periksa riwayat dokumen") };
-    if (name === "@/hooks/useClientReady") return { useClientReady: () => true };
-    if (name === "@/lib/processing-progress") return { processingProgress };
-    return require(name);
-  } });
-  return exports.default;
-}
-const ProcessingModal = processingModal();
+const ProcessingView = load("../components/tools/ProcessingView.tsx").default;
+const view = (props) => renderToStaticMarkup(React.createElement(ProcessingView, { title: "Mengubah ke Word", name: "synthetic.pdf", upload: null, progress: null, message: "", elapsed: 0, guest: true, onCancel() {}, ...props }));
 
 test("rendered progressbar omits fabricated percentages regardless of elapsed duration", () => {
-  const render = (job, elapsedSeconds) => renderToStaticMarkup(React.createElement(ProcessingModal, { isOpen: true, isPolling: true, job, elapsedSeconds }));
   for (const elapsed of [0, 6, 300]) {
-    const guest = render(null, elapsed);
-    assert.match(guest, /role="progressbar"/);
-    assert.doesNotMatch(guest, /aria-valuenow=/);
-    assert.doesNotMatch(guest, /95%/);
-    assert.match(guest, /Persentase belum tersedia/);
-    const determinate = render({ status: "processing", progress: 25 }, elapsed);
-    assert.match(determinate, /aria-valuenow="25"/);
-    assert.match(determinate, />25%</);
+    const unknown = view({ elapsed });
+    assert.match(unknown, /role="progressbar"/);
+    assert.doesNotMatch(unknown, /aria-valuenow=/);
+    assert.doesNotMatch(unknown, /\d+%/);
+    assert.match(unknown, /Persentase belum tersedia/);
+    const known = view({ elapsed, progress: 25 });
+    assert.match(known, /aria-valuenow="25"/);
+    assert.match(known, />25%</);
   }
-  const unavailable = render({ status: "done", progress: 100, output_size: 0, download_available: false }, 10);
-  assert.match(unavailable, /role="alert"/);
-  assert.doesNotMatch(unavailable, /role="progressbar"/);
 });
 
-test("read failure offers status refresh while confirmed job failure offers a new process", () => {
-  const render = job => renderToStaticMarkup(React.createElement(ProcessingModal, {
-    isOpen: true, isPolling: false, job, jobId: "synthetic-job", error: "Synthetic error",
-    onRefresh() {}, onRetry() {}, onClose() {},
-  }));
-  const connection = render({status: "processing", progress: 25});
-  assert.match(connection, /Status proses belum dapat dipastikan/);
-  assert.match(connection, /Periksa status lagi/);
-  assert.doesNotMatch(connection, /Proses ulang/);
-  const failed = render({status: "failed", progress: 25});
-  assert.match(failed, /Proses ulang/);
-  assert.doesNotMatch(failed, /Periksa status lagi/);
+test("upload shows real bytes and is the only phase that offers cancellation", () => {
+  const upload = view({ upload: { loaded: 5 * 1024 * 1024, total: 8 * 1024 * 1024 } });
+  assert.match(upload, /aria-valuenow="62"/);
+  assert.match(upload, /5 MB dari 8 MB/);
+  assert.match(upload, /Batalkan unggahan/);
+  assert.doesNotMatch(view({ progress: 25 }), /Batalkan/);
 });

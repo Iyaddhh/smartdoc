@@ -18,7 +18,7 @@ flowchart LR
   F --> M[Local outbox atau SMTP]
 ```
 
-Versi yang dideklarasikan repository: Next.js 16.5.3, React 19.3.1, Tailwind CSS 4, TypeScript 5; FastAPI 0.162.0, SQLAlchemy 2.1.6, asyncpg 0.32.0, dan Alembic 1.20.1. Docker memakai Node 24, Python 3.11, serta PostgreSQL 16. Ini merupakan versi manifest; hasil pemeriksaan environment native `.venv-secure` dan advisory scan mengikuti T-119/T-125 pada [task.md](task.md), bukan jaminan keamanan dari nomor versi saja.
+Versi yang dideklarasikan repository: Next.js 16.5.3, React 19.3.1, CSS biasa dengan token, TypeScript 5; FastAPI 0.162.0, SQLAlchemy 2.1.6, asyncpg 0.32.0, dan Alembic 1.20.1. Docker memakai Node 24, Python 3.11, serta PostgreSQL 16. Ini merupakan versi manifest; hasil pemeriksaan environment native `.venv-secure` dan advisory scan mengikuti T-119/T-125 pada [task.md](task.md), bukan jaminan keamanan dari nomor versi saja.
 
 ## Database dan relasi
 
@@ -87,9 +87,9 @@ Head repository adalah `022_remove_storage_calendar`; migration 014–021 dijela
 
 ## Frontend
 
-`SortableFileList` menangani draft urutan antrean Guest melalui pointer capture dan keyboard. `GuestToolForm` tetap memiliki `File[]` aktual; callback hanya menerapkan susunan saat drop/konfirmasi, sehingga hover tidak memicu preview/upload ulang. Identitas `File` dan byte sumber dipertahankan. Cancellation atau perubahan source/disabled membatalkan draft tanpa menimpa input baru. Tidak menambah dependency drag-and-drop atau mengubah kontrak multipart API.
+`components/ui/SortableList.tsx` menangani draft urutan berkas (daftar) dan halaman (grid) melalui pointer capture dan keyboard; `components/tools/FileOrder.tsx` memakainya untuk `File[]`. Callback hanya menerapkan susunan saat drop/konfirmasi, sehingga hover tidak memicu preview/upload ulang. Identitas `File` dan byte sumber dipertahankan. Perubahan source/disabled membatalkan draft tanpa menimpa input baru.
 
-Perapian pasca tahap 2 memisahkan komponen hasil converter, opsi/preview tools, tabel riwayat dan dialog preview upload dari orchestration halaman. `useToolProcess` menjadi pemilik tunggal job ID, document ID, hasil terminal, submitting/error dan pemulihan; halaman mempertahankan state opsi fitur. Callback pemilihan uploader dapat mengembalikan preview dari request info splitter/merger. Hasil itu dipakai langsung, termasuk keputusan tidak mengulang preview ketika info gagal; tidak ada cache global lintas sesi/sumber.
+`useToolProcess` memiliki job ID, document ID, hasil terminal, submitting/error dan pemulihan untuk akun; komponen alat hanya menyimpan pilihan. `hooks/usePreview.ts` memuat pratinjau sumber dan hasil, mengabaikan respons pilihan lama, dan mencoba lagi sampai empat kali saat slot pratinjau sedang dipakai (429). Tidak ada cache global lintas sesi/sumber.
 
 Preview backend memakai renderer thumbnail bersama yang mengembalikan data URL dari worker. Handler async memanggil `async_convert_office_to_pdf` langsung; wrapper sinkron tetap tersedia bagi engine sinkron. Merger info menambahkan thumbnail setelah konversi Office yang sama. Ownership, batas input dan cleanup tetap berlaku.
 
@@ -115,69 +115,66 @@ Onboarding juga menghormati error pemeriksaan sesi; gangguan layanan tidak menga
 
 | Route | Entry point utama |
 | --- | --- |
-| `/`, tujuh URL tools publik | GuestTools, GuestToolPage, GuestToolForm, GuestPdfToolsForm, PublicShell |
-| `/login`, `/admin/login` | Shared LoginForm dengan portal role masing-masing |
+| `/` | `components/home/HomePage.tsx` |
+| Tujuh URL alat publik dan tujuh URL alat akun | `components/tools/*Tool.tsx` dengan prop `guest`, dalam `ToolScreen` |
+| `/login`, `/admin/login` | AuthScreen dengan role portal masing-masing |
 | `/register`, `/auth/[action]`, `/pengaturan`, `/administration/profile` | AuthScreen; action mencakup onboarding, verifikasi, forgot/reset password |
-| `/terms` | Ketentuan local testing |
+| `/terms` | Penjelasan perilaku aplikasi; teks hukum menunggu T-202 |
 | `/akses-ditolak`, `/layanan-tidak-tersedia` | Shared ErrorScreen dan ServiceUnavailable; halaman bantuan publik |
-| `/dashboard` | `components/workspace/Dashboard.tsx` |
-| `/converter`, `/compressor`, `/splitter`, `/merger`, `/watermark` | Halaman private tool dengan shared upload dan processing modal |
-| `/riwayat-dokumen` | History proses dan download/batch actions |
-| `/administration` dan users/detail/processes/health/audit/settings | `components/admin/*`, AdminNavigation |
+| `/dashboard`, `/alat` | `components/workspace/Dashboard.tsx`, `ToolList.tsx` |
+| `/riwayat-dokumen` | `components/history/History.tsx` |
+| `/administration` dan users/detail/processes/health/audit/settings/support | `components/admin/*`, `components/support/*`; navigasi di `components/layout/Sidebar.tsx` |
 
 `app/(user)/layout.tsx` memasang AuthGate dan Sidebar. Route group ini juga menampung console Admin; AuthGate membedakan role berdasarkan URL dan memaksa onboarding sebelum workspace. Ini bukan pengganti dependency authorization backend.
+
+Nama unduhan riwayat dan isi ZIP dibuat `result_filename` di backend: nama ubahan pengguna selalu diberi ekstensi berkas tersimpan bila belum ada (T-201).
 
 `lib/api/client.ts` menangani envelope JSON, `lib/api/files.ts` dan DownloadLink menangani binary, `lib/session.ts` mengirim cookie/CSRF dan koordinasi refresh, sedangkan `lib/api/*` (documents, jobs, tools, support, admin) menghubungkan resource clients.
 
 `useJobPolling` memulai polling 1 detik dengan backoff hingga 10 detik. Error jaringan menghentikan polling; belum ada automatic resume lintas refresh/navigasi. Browser Notification dapat dipakai untuk job selesai bila izin telah diberikan; ini tidak menyediakan background email/push scheduler. Monitoring Admin memuat ulang tiap 15 detik saat terlihat.
 
-Struktur styling menerapkan [pedoman desain](DESIGN.md). `app/tokens.css` mengatur canvas putih, neutral surfaces, border Ash, aksen Electric Blue, typography, dan radius. `globals.css` menyediakan primitive bersama untuk private tools; `workspace.css` mengatur katalog publik, form Guest, autentikasi, halaman akun, dan Admin. `page-layouts.css` mengatur hierarki halaman, kelompok dashboard, dan tabel Admin. Palet pastel lama, panel besar membulat, floating sidebar, dan ikon dekoratif berdimensi telah diganti.
+Struktur styling menerapkan [pedoman desain](DESIGN.md) (T-198). `app/tokens.css` memuat nilai, `app/base.css` reset dan typography, `app/components.css` komponen bersama, `app/layouts.css` kerangka publik/workspace, dan `app/pages.css` susunan khusus halaman. Tidak ada CSS Module atau inline style selain nilai runtime. Huruf dimuat lewat `next/font` di `app/layout.tsx`, sehingga CSP tidak mengizinkan Google Fonts.
 
-Ukuran, warna, typography, dan interaction states mengacu pada [pedoman visual SmartDoc](DESIGN.md#pedoman-visual-smartdoc).
+Ukuran, warna, typography, dan interaction states mengacu pada [pedoman visual SmartDoc](DESIGN.md).
 
-Presentasi lima tools privat dan riwayat dipusatkan pada `components/tools/ToolLayout.tsx` (ToolPage, ToolHeader, ToolStack, ToolResultHeader) serta `tools.module.css` untuk style statis berulang. Komponen ini hanya membentuk markup/class dan meneruskan native props; state, API, file validation, lifecycle job dan handlers tetap di halaman/hook yang ada. `components/ui/Pagination.tsx` dan helper `lib/pagination.ts` memusatkan pagination riwayat. CSS Module dimuat melalui komponen/halaman terkait, bukan layer global tambahan; kontrak visual mengikuti [P3](DESIGN.md#konsolidasi-p3-tools-privat-dan-riwayat).
+Tamu dan akun memakai komponen alat yang sama di `components/tools/`: `ToolScreen` (kerangka, proses, hasil) dan satu komponen per alat. `hooks/useToolRun.ts` menyatukan dua jalur: `useGuestProcess` (respons berkas langsung, tanpa riwayat) dan `useToolProcess` (job 202 lalu polling). Kontrak API, guard pengiriman, status belum pasti dan pemeriksaan kepemilikan tidak berubah. Definisi alat (nama, route, format) dipusatkan di `lib/tools.ts`.
 
-Presentasi progress ProcessingModal dipusatkan pada helper `lib/processing-progress.ts`: nilai API finite 0–100 digunakan pada status processing, sedangkan pending/Guest/nilai tidak valid memakai indeterminate. Helper tidak menyimpulkan tahap engine dari persentase atau durasi dan memakai kontrak output tersedia dari success feedback untuk status selesai. Kontrak interaksi dan verifikasinya ada di [DESIGN](DESIGN.md#perbaikan-p2-loading-responsive-dan-progress).
+Progres dipusatkan pada `lib/processing-progress.ts`: nilai API finite 0-100 dipakai pada status processing, selain itu indeterminate. Progres unggah berasal dari `XMLHttpRequest.upload` di `lib/upload-request.ts`, dipakai `sessionFetch` hanya bila `onUploadProgress` diberikan. Membatalkan sebelum semua byte terkirim menghentikan request; sesudahnya pembatalan tidak ditawarkan karena server mungkin sudah membuat job. XHR same-origin selalu membawa cookie, termasuk ke `/api/guest/*`; endpoint tersebut tidak membaca sesi dan tidak menulis riwayat.
 
-`components/ui/Modal.tsx` memusatkan native dialog, background inert, scroll lock dan pemulihan fokus untuk panduan, processing, upload preview, serta fullscreen converter/splitter. Sidebar memakai lifecycle dialog yang sama hanya pada breakpoint mobile; desktop tetap `aside` biasa. Kontrak penutupan, label kontrol dan batas pemeriksaan mengikuti [aksesibilitas P1](DESIGN.md#aksesibilitas-p1-modal-drawer-dan-nama-kontrol). Pending processing tidak menambahkan request cancellation baru.
+`components/ui/Modal.tsx` memusatkan native dialog, background inert, scroll lock dan pemulihan fokus untuk panduan, konfirmasi (`ConfirmDialog`), pratinjau layar penuh dan menu HP. Kontraknya mengikuti [aksesibilitas](DESIGN.md#aksesibilitas).
 
-Landing page berisi katalog tools. Setiap Guest tool memiliki URL publik dan memakai `PublicShell` untuk navigasi/footer. Styling tidak mengubah workflow Guest maupun aturan otorisasi.
+Beranda berisi pilihan alat; setiap alat memiliki URL publik dan memakai `PublicShell` untuk navigasi/footer.
 
-`app/fields.css` menjadi layer presentasi field text, number/date, select, textarea, checkbox/radio, dan range, termasuk hover, focus, disabled, dan validation states. `components/ui/TextField.tsx` menyediakan ikon dan password visibility toggle tanpa mengubah nilai yang dikirim. `FilePicker.tsx` mempertahankan native file input yang dapat difokuskan melalui keyboard, meneruskan change event, dan membersihkan nama berkas saat form reset. Upload Guest dan workspace menggunakan picker bersama.
+`components/tools/Dropzone.tsx` memvalidasi berkas sebelum diserahkan ke alat, sehingga berkas yang ditolak tidak mengganti pilihan yang ada. `components/ui/TextField.tsx` menyediakan tombol tampil/sembunyi password tanpa mengubah nilai yang dikirim.
 
 ```text
 smartdoc-frontend/
   app/
-    layout.tsx                 # Global CSS, AuthProvider, ToastContainer
-    page.tsx                   # Katalog Guest pada /
-    login/                     # Login User pada /login
-    admin/login/               # Login Admin pada /admin/login
+    layout.tsx                 # Huruf, CSS, AuthProvider, ToastContainer
+    tokens.css base.css components.css layouts.css pages.css
+    page.tsx                   # Beranda publik pada /
+    konversi/ kompresi/ ...    # Tujuh alat publik
+    login/ admin/login/ register/ auth/[action]/
     (user)/
       layout.tsx               # AuthGate dan application shell
-      dashboard/page.tsx       # Workspace dengan autentikasi
-      converter/ compressor/ splitter/ merger/ watermark/
-      riwayat-dokumen/
+      dashboard/ alat/ riwayat-dokumen/ bantuan/ pengaturan/
+      converter/ compressor/ ... # Tujuh alat akun
+      administration/          # Console Admin
   components/
-    layout/                    # AuthGate, Sidebar
-    auth/LoginForm.tsx         # Form bersama dengan role sesuai portal
-    DownloadLink.tsx           # Fetch berbasis sesi dan Blob download
-    workspace/                 # Detail, preview, dan tools saved documents
-    admin/                     # Console administrasi
+    ui/                        # Komponen dasar bersama
+    tools/                     # Alat, dropzone, pratinjau, proses, hasil
+    layout/ home/ auth/ errors/ workspace/ history/ support/ admin/
+    DownloadLink.tsx Toast.tsx
   hooks/
-    useJobPolling.ts           # Polling berurutan dengan backoff
-    useFilePreview.ts          # Blob preview dan URL cleanup
+    useToolProcess.ts          # Proses akun: kirim, batal, status, pemulihan
+    useGuestProcess.ts         # Proses tamu
+    useUpload.ts usePreview.ts useJobPolling.ts
   lib/
-    AuthContext.tsx            # Profil dan lifecycle akun
-    auth-token.ts              # Role login dan cleanup token legacy
+    tools.ts                   # Daftar tunggal alat, URL dan nama
+    upload-request.ts          # XHR dengan progres dan pembatalan
     session.ts                 # Transport cookie/CSRF dan koordinasi refresh
-    file-validation.ts         # Validasi dan batas berkas/gambar
-    format.ts                  # Format ukuran berkas
-    api/
-      client.ts types.ts files.ts
-      jobs.ts documents.ts workspace.ts admin.ts
-      workspace-types.ts admin-types.ts
-      converter.ts compressor.ts splitter.ts merger.ts watermark.ts
-      index.ts
+    file-validation.ts format.ts result-chain.ts page-errors.ts
+    api/                       # Client per resource
 ```
 
 Route group tidak mengubah URL publik. Request `/api/*` pada browser memakai Next.js rewrite menuju FastAPI. `API_INTERNAL_URL` menunjuk backend; Docker menggunakan alamat yang dapat dijangkau container frontend, misalnya `http://backend:8000`. Development native memakai `http://127.0.0.1:8001`.
@@ -314,7 +311,7 @@ Historical migrations dan kolom database tetap dipertahankan untuk kompatibilita
 
 Migration `012_google_auth` menambahkan `users.google_sub` String(255) unique nullable dan membuat `hashed_password` nullable; akun lama tetap utuh. Tabel `google_oauth_attempts`: id UUID PK, state_hash String(64) unique, binding_hash String(64), intent String(10), accept_terms/remember_me Boolean, nullable user_id/session_id UUID FK, nullable token_version Integer, expires_at DateTime berindex dan used_at DateTime nullable. Record consumed dengan conditional UPDATE RETURNING yang committed sebelum provider request. Login/link kemudian mengunci akun sebelum sesi; unique identity/email race gagal aman tanpa orphan account/sesi. Attempts menyimpan metadata sementara, bukan provider tokens. Kolom accept_terms/remember_me dari migration 012 dipertahankan untuk kompatibilitas schema dan diisi false pada attempt baru; tidak menjadi input start atau syarat callback. Login Google selalu memakai durasi sesi standar, termasuk attempt lama yang belum kedaluwarsa. Downgrade ditolak jika masih ada Google-only account agar tidak kehilangan akses.
 
-Settings menambahkan GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET/GOOGLE_REDIRECT_URI (secret tidak masuk repr). Konfigurasi lengkap mengaktifkan Google hanya untuk APP_ENV development dan FRONTEND_URL loopback; URI callback wajib origin yang sama, path `/api/auth/google/callback`, tanpa query/fragment/userinfo. `GoogleAuth` pada AuthScreen memeriksa capability, menampilkan tombol login langsung atau linking/status profil. Error callback hanya kode allowlist; routing berhasil menuju onboarding/dashboard. Detail keamanan di [security](security.md#csrf-cookies-dan-origin), tampilan di [DESIGN](DESIGN.md#google-login-lokal).
+Settings menambahkan GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET/GOOGLE_REDIRECT_URI (secret tidak masuk repr). Konfigurasi lengkap mengaktifkan Google hanya untuk APP_ENV development dan FRONTEND_URL loopback; URI callback wajib origin yang sama, path `/api/auth/google/callback`, tanpa query/fragment/userinfo. `GoogleAuth` pada AuthScreen memeriksa capability, menampilkan tombol login langsung atau linking/status profil. Error callback hanya kode allowlist; routing berhasil menuju onboarding/dashboard. Detail keamanan di [security](security.md#csrf-cookies-dan-origin), tampilan di [DESIGN](DESIGN.md).
 
 ## Lifecycle job dan keutuhan dokumen
 
@@ -469,7 +466,7 @@ Migration `022_remove_storage_calendar` mengubah dokumen `is_saved=true` menjadi
 
 - **Sumber hasil.** `app/api/tool_sources.py` menerima `source_result_id` (UUID, opsional) bersama upload. Resolver mengunci akun lalu dokumen pemilik (`require_document` aksi `PROCESS`/`PREVIEW`), mensyaratkan `download_available` (status done, berkas ada, belum kedaluwarsa) dan menyalin output ke `SpooledTemporaryFile` (threshold 1 MB) dengan nama tampilan + ekstensi output. Snapshot ditutup setelah request. Validasi ekstensi/ukuran/halaman tool tetap berjalan pada snapshot; PPTX kompresi memakai batas 200 MB. Sumber tidak diubah. Hanya satu sumber per request; Guest tidak memakai resolver ini.
 - **Preset.** Migration `023_tool_presets` membuat `tool_presets` (`id`, `user_id` FK CASCADE, `tool` CHECK `watermark`, `name` VARCHAR(50), `settings` JSONB, `created_at`), unique index `(user_id, tool, lower(name))`. Router `app/api/presets.py`: `GET /api/presets?tool=watermark`, `POST /api/presets` (schema strict: name, tool, settings{text, opacity, angle, color_hex}), `DELETE /api/presets/{id}`; owner-only, CSRF via cookie session, maksimum 10 per akun/tool (409 bila penuh atau nama duplikat).
-- **Kompres banyak berkas.** Frontend `components/tools/compressor/BatchCompress.tsx` mengirim `POST /api/compressor/process` per berkas secara berurutan, membaca status lewat `GET /api/jobs/{id}` dengan backoff, dan memakai `POST /api/documents/batch-download` untuk ZIP. Tidak ada endpoint backend baru.
+- **Kompres banyak berkas.** Frontend `components/tools/BatchCompress.tsx` mengirim `POST /api/compressor/process` per berkas secara berurutan, membaca status lewat `GET /api/jobs/{id}` dengan backoff, dan memakai `POST /api/documents/batch-download` untuk ZIP. Tidak ada endpoint backend baru.
 - **Ajakan Guest.** `GuestAccountInvite` dirender pada panel hasil Guest hanya bila AuthContext tidak memiliki user; tautan ke `/register` dan `/login`.
 
 ## Cakupan tests dan batas verifikasi
@@ -481,7 +478,7 @@ Migration `022_remove_storage_calendar` mengubah dokumen `is_saved=true` menjadi
 | Guest, jobs, recovery, kapasitas | `test_guest_tools.py`, `test_document_jobs.py`, `test_job_recovery.py`, `test_job_admission.py`, `test_engine_workers.py` |
 | Ownership, activity | `test_document_policy.py`, `test_document_audit.py` |
 | PPTX dan ranges | `test_pptx_balanced.py`, `test_pptx_preservation.py`, `test_pptx_upload_limits.py`, `test_page_ranges.py` |
-| Frontend helpers dan transport | `tests/api-client.test.cjs`, `guest-api`, `login-path`, `document-tools`, `file-validation`, `page-selection`, `google-auth`, `process-recovery` |
+| Frontend helpers dan transport | `tests/api-client.test.cjs`, `guest-api`, `login-path`, `tools`, `upload-request`, `file-validation`, `page-selection`, `google-auth`, `process-recovery` |
 
 Lokasi backend pada tabel relatif terhadap `smartdoc-backend/tests`; frontend relatif terhadap `smartdoc-frontend`. Frontend tests memakai Node test runner, bukan browser component tests. Runner backend membuat disposable PostgreSQL/storage dan menjalankan migrations; sejumlah fixtures menggunakan ASGITransport tanpa otomatis menjalankan lifespan. Cakupan startup harus dibaca dari test yang secara eksplisit mengujinya.
 

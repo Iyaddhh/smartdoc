@@ -1,6 +1,5 @@
-import GuestTools from "@/components/GuestTools";
-import PublicShell from "@/components/layout/PublicShell";
+import HomePage from "@/components/home/HomePage";
 
 export default function LandingPage() {
-  return <PublicShell><GuestTools /></PublicShell>;
+  return <HomePage />;
 }

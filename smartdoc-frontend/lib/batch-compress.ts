@@ -9,6 +9,7 @@ export interface BatchItem {
   message?: string;
   documentId?: string;
   outputSize?: number | null;
+  progress?: number | null;
 }
 
 export function batchSummary(items: Pick<BatchItem, "status">[]) {

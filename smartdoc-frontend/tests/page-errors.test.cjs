@@ -1,30 +1,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
-const ts = require("typescript");
 const React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const { load } = require("./helpers.cjs");
 const errors = load("../lib/page-errors.ts");
 
-function component(file, overrides = {}) {
-  const source = fs.readFileSync(path.join(__dirname, file), "utf8");
-  const compiled = ts.transpileModule(source, { compilerOptions: {
-    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX,
-  } }).outputText;
-  const exports = {};
-  vm.runInNewContext(compiled, { exports, window: overrides.window,
-    require: (name) => {
-      if (name === "@/lib/page-errors") return errors;
-      if (name.endsWith(".module.css")) return { default: new Proxy({}, { get: (_, key) => String(key) }) };
-      if (name === "@/components/errors/ErrorScreen") return { default: ErrorScreen };
-      return require(name);
-    },
-  });
-  return exports.default;
-}
+const component = (file) => load(file).default;
 const ErrorScreen = component("../components/errors/ErrorScreen.tsx");
 
 test("authentication distinguishes session expiry, forbidden, server and availability failures", () => {
@@ -57,7 +38,7 @@ test("root and global boundaries conceal error details and prefer framework retr
     assert.equal(resets, 0);
     const html = renderToStaticMarkup(element);
     assert.ok(!html.includes("SYNTHETIC_PRIVATE_TOKEN_AND_PATH"));
-    assert.ok(html.includes("Terjadi kesalahan"));
+    assert.ok(html.includes("di sisi kami"));
     if (file.includes("global-error")) { assert.match(html, /<html lang="id">/); assert.match(html, /<body/); }
   }
 });

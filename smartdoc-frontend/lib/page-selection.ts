@@ -15,3 +15,15 @@ export function validatePageSelection(expression: string, totalPages?: number): 
   }
   return { pages: [...pages].sort((a, b) => a - b), error: "" };
 }
+
+/** {1, 2, 3, 5} becomes "1-3, 5" so tapping pages and typing a range stay in sync. */
+export function formatPageSelection(pages: Iterable<number>): string {
+  const sorted = [...new Set(pages)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; i++) {
+    const start = sorted[i];
+    while (sorted[i + 1] === sorted[i] + 1) i++;
+    parts.push(start === sorted[i] ? `${start}` : `${start}-${sorted[i]}`);
+  }
+  return parts.join(", ");
+}

@@ -4,7 +4,6 @@ import { useEffect, useRef, type ComponentProps } from "react";
 import { createPortal } from "react-dom";
 import { useClientReady } from "@/hooks/useClientReady";
 import { lockModalScroll } from "@/lib/modal-lifecycle";
-import styles from "./modal.module.css";
 
 type Props = Omit<ComponentProps<"dialog">, "open" | "onClose" | "onCancel"> & {
   open: boolean;
@@ -34,7 +33,7 @@ export default function Modal({ open, onClose, children, className, onClick, onK
         trigger.focus();
       }
       if (!document.activeElement || document.activeElement === document.body || dialog.contains(document.activeElement)) {
-        const fallback = document.querySelector<HTMLElement>("main h1, .main-content h1");
+        const fallback = document.querySelector<HTMLElement>("main h1");
         if (fallback) {
           fallback.tabIndex = -1;
           fallback.focus({ preventScroll: true });
@@ -44,7 +43,7 @@ export default function Modal({ open, onClose, children, className, onClick, onK
   }, [open, ready]);
   if (!ready) return null;
   return createPortal(<dialog {...props} ref={ref} aria-modal="true"
-    className={`${styles.dialog}${className ? ` ${className}` : ""}`}
+    className={`modal${className ? ` ${className}` : ""}`}
     onCancel={(event) => { event.preventDefault(); onClose?.(); }}
     onKeyDown={(event) => {
       onKeyDown?.(event);
@@ -58,12 +57,12 @@ export default function Modal({ open, onClose, children, className, onClick, onK
       }
     }}
     onClick={(event) => { onClick?.(event); if (!event.defaultPrevented && event.target === event.currentTarget) onClose?.(); }}>
-    <span tabIndex={0} data-modal-focus-guard className={styles.focusGuard} onFocus={() => {
+    <span tabIndex={0} data-modal-focus-guard className="modal__guard" onFocus={() => {
       const dialog = ref.current;
       if (dialog) (controlsIn(dialog).at(-1) || dialog).focus();
     }} />
     {children}
-    <span tabIndex={0} data-modal-focus-guard className={styles.focusGuard} onFocus={() => {
+    <span tabIndex={0} data-modal-focus-guard className="modal__guard" onFocus={() => {
       const dialog = ref.current;
       if (dialog) (controlsIn(dialog)[0] || dialog).focus();
     }} />

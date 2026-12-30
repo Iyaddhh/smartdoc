@@ -1,21 +1,34 @@
 "use client";
 import { useCallback, useState } from "react";
 import Link from "next/link";
-import { Settings2 } from "lucide-react";
+import { Search } from "lucide-react";
+import Pagination from "@/components/ui/Pagination";
+import StatePanel from "@/components/ui/StatePanel";
 import { listAccounts } from "@/lib/api/admin";
-import { AdminHeading, ErrorMessage, Pagination, useAdminResource } from "./shared";
+import { AdminPage, useAdminResource } from "./shared";
 
 export default function AdminUsers() {
-  const [search, setSearch] = useState(""); const [draft, setDraft] = useState(""); const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [draft, setDraft] = useState("");
+  const [page, setPage] = useState(1);
   const loader = useCallback(() => listAccounts(search, page), [search, page]);
-  const { data, error, loading, refresh } = useAdminResource(loader);
-  return <section className="workspace-page"><AdminHeading title="Pengguna" description="Pilih pengguna untuk melihat informasi akun dan mengelola aksesnya." refresh={refresh} loading={loading} /><ErrorMessage message={error} />
-    <form className="workspace-toolbar" onSubmit={(event) => { event.preventDefault(); setPage(1); setSearch(draft.trim()); }}><label>Cari email<input type="search" name="search" maxLength={255} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Alamat email pengguna" /></label><button type="submit" disabled={loading}>Cari</button></form>
-    <p className="field-hint">Gunakan ikon pengaturan untuk mengelola akses akun.</p>
-    <div className="workspace-table-wrap" aria-busy={loading}><table role="table" className="workspace-table admin-users-table"><caption className="sr-only">Daftar akun pengguna</caption><thead role="rowgroup"><tr role="row"><th scope="col">No.</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status akun</th><th scope="col">Verifikasi email</th><th scope="col">Aksi</th></tr></thead><tbody role="rowgroup">{data?.items.map((account, index) => {
-      const href = `/administration/users/${account.id}`;
-      return <tr role="row" key={account.id}><td role="cell">{(data.page - 1) * data.page_size + index + 1}</td><td role="cell">{account.email}</td><td role="cell">{account.role === "admin" ? "Admin" : "Customer"}</td><td role="cell"><span className={`badge ${account.is_active ? "badge-done" : "badge-neutral"}`}>{account.is_active ? "Aktif" : "Nonaktif"}</span></td><td role="cell">{account.email_verified ? "Terverifikasi" : "Belum verifikasi"}</td><td role="cell"><div className="admin-table-actions"><Link className="admin-icon-action" href={href} title={`Pengaturan akses ${account.email}`} aria-label={`Pengaturan akses ${account.email}`}><Settings2 size={17} aria-hidden="true" /></Link></div></td></tr>;
-    })}</tbody></table></div>{!loading && data && !data.items.length && <p>Pengguna tidak ditemukan.</p>}
-    {data && data.total > data.page_size && <Pagination data={data} page={page} onChange={setPage} disabled={loading} />}
-  </section>;
+  const resource = useAdminResource(loader);
+  const { data, loading } = resource;
+  return <AdminPage title="Pengguna" resource={resource}>
+    <form className="filters" onSubmit={(event) => { event.preventDefault(); setPage(1); setSearch(draft.trim()); }}>
+      <label className="input-search"><span className="sr-only">Cari email</span><Search size={19} aria-hidden="true" /><input className="input" type="search" name="search" maxLength={255} value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Cari email" /></label>
+      <button type="submit" className="btn btn--soft" disabled={loading}>Cari</button>
+    </form>
+    {data && !data.items.length ? <StatePanel kind="lost" title="Tidak ada yang cocok"><p>Tidak ada pengguna dengan email &ldquo;{search}&rdquo;.</p></StatePanel> : <>
+      <table className="table table--cards"><caption className="sr-only">Daftar pengguna</caption><thead><tr><th>Email</th><th>Peran</th><th>Akun</th><th>Verifikasi email</th><th><span className="sr-only">Tindakan</span></th></tr></thead>
+        <tbody>{data?.items.map((account) => <tr key={account.id}>
+          <td className="cell-main"><strong>{account.email}</strong></td>
+          <td>{account.role === "admin" ? "Admin" : "Pengguna"}</td>
+          <td><span className={`badge${account.is_active ? " badge--green" : ""}`}>{account.is_active ? "Aktif" : "Nonaktif"}</span></td>
+          <td>{account.email_verified ? "Terverifikasi" : "Belum terverifikasi"}</td>
+          <td className="right"><Link className="btn btn--soft btn--sm" href={`/administration/users/${account.id}`} aria-label={`Kelola ${account.email}`}>Kelola</Link></td>
+        </tr>)}</tbody></table>
+      {data && <Pagination page={page} totalItems={data.total} pageSize={data.page_size} noun="pengguna" loading={loading} onPageChange={setPage} />}
+    </>}
+  </AdminPage>;
 }

@@ -23,10 +23,14 @@ test("nested dialogs preserve scroll locks across either cleanup order and repea
   }
 });
 
-test("private tool and history fields have names through labels or explicit attributes", () => {
+test("fields in every screen have names through labels or explicit attributes", () => {
   const failures = [];
-  for (const page of ["converter", "compressor", "splitter", "merger", "watermark", "riwayat-dokumen"]) {
-    const file = path.join(__dirname, `../app/(user)/${page}/page.tsx`);
+  const files = ["app", "components"].flatMap((folder) => fs.readdirSync(path.join(__dirname, "..", folder), { recursive: true })
+    .filter((name) => name.endsWith(".tsx")).map((name) => path.join(__dirname, "..", folder, name)));
+  assert.ok(files.length > 50);
+  for (const file of files) {
+    const page = path.basename(file);
+    if (page === "TextField.tsx") continue; // forwards the caller's label
     const source = fs.readFileSync(file, "utf8");
     const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
     const attrs = (node) => new Map(node.attributes.properties.filter(ts.isJsxAttribute).map((a) => [a.name.getText(tree), a.initializer?.getText(tree)]));
