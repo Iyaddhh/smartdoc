@@ -56,8 +56,8 @@ export default function SplitTool({ guest }: { guest: boolean }) {
   const submitLabel = picking ? total && !selection.error ? `Ambil ${selected.size} halaman` : "Ambil halaman" : "Pecah dokumen";
 
   return <ToolScreen tool="splitter" run={run} fileName={file?.name ?? ""} processingTitle="Memisahkan halaman" againLabel="Pisah berkas lain" onAgain={clear} onRetry={() => void start()}>
-    {!file ? <EmptyTool guest={guest}><Dropzone title="Pilih berkas PDF atau Word" accept=".pdf,.docx" guest={guest} onFiles={([next]) => { run.reset(); setFile(next); setRange("1"); }} /></EmptyTool>
-      : <WorkForm label="Pisah halaman" guest={guest} locked={run.locked} disabled={picking ? Boolean(selection.error) : mode === "chunks" && Boolean(chunkError)} error={run.error} submitLabel={submitLabel} onSubmit={() => void start()}
+    {!file ? <EmptyTool tool="splitter" guest={guest}><Dropzone title="Pilih berkas PDF atau Word" accept=".pdf,.docx" guest={guest} onFiles={([next]) => { run.reset(); setFile(next); setRange("1"); }} /></EmptyTool>
+      : <WorkForm label="Pisah halaman" guest={guest} locked={run.locked} disabled={picking ? Boolean(selection.error) : mode === "chunks" && Boolean(chunkError)} submitLabel={submitLabel} onSubmit={() => void start()}
         stage={<PreviewStage preview={preview} name={file.name}>
           <div className="row row--between stage__head"><strong role="status">{picking ? `${selected.size} dari ${total} halaman dipilih` : `${total} halaman`}</strong>
             {picking && <div className="row"><button type="button" className="btn btn--light btn--sm" disabled={run.locked} onClick={() => setRange(`1-${total}`)}>Pilih semua</button><button type="button" className="btn btn--light btn--sm" disabled={run.locked} onClick={() => setRange("")}>Bersihkan</button></div>}</div>

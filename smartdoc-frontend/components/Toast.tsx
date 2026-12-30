@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { toneIcons } from "@/components/ui/Notice";
 
-export type ToastType = "success" | "error" | "info" | "warning";
+/** Short information that needs no answer. Outcomes of actions use components/Result. */
+export type ToastType = "info";
 export interface ToastMessage { id: string; type: ToastType; title?: string; message: string; duration?: number }
 const listeners = new Set<(toast: ToastMessage) => void>();
 let lastSignature = "";
@@ -20,8 +21,6 @@ export function showToast(type: ToastType, message: string, title?: string, dura
   listeners.forEach((listener) => listener(toast));
 }
 
-const tones = { success: "ok", error: "bad", info: "info", warning: "warn" } as const;
-const titles = { success: "Berhasil", error: "Ada kendala", info: "Informasi", warning: "Perhatian" };
 
 function ToastItem({ toast, dismiss }: { toast: ToastMessage; dismiss: (id: string) => void }) {
   const [hovered, setHovered] = useState(false);
@@ -33,15 +32,14 @@ function ToastItem({ toast, dismiss }: { toast: ToastMessage; dismiss: (id: stri
     const timer = setTimeout(() => dismiss(toast.id), Math.max(0, remaining.current));
     return () => { clearTimeout(timer); remaining.current -= Date.now() - started; };
   }, [toast.id, toast.duration, dismiss, hovered, focused]);
-  const tone = tones[toast.type];
-  const Icon = toneIcons[tone];
-  const title = toast.title || titles[toast.type];
-  return <div className={`notice notice--${tone} toast`} data-toast={toast.type}
+  const Icon = toneIcons.info;
+  const title = toast.title || "Informasi";
+  return <div className={`notice notice--info toast`} data-toast={toast.type}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
     onFocus={() => setFocused(true)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
     onKeyDown={(event) => { if (event.key === "Escape") dismiss(toast.id); }}>
     <Icon size={21} aria-hidden="true" />
-    <div role={toast.type === "error" ? "alert" : "status"} aria-atomic="true"><strong>{title}</strong>{toast.message}</div>
+    <div role="status" aria-atomic="true"><strong>{title}</strong>{toast.message}</div>
     <button type="button" className="link" aria-label={`Tutup pemberitahuan ${title}`} onClick={() => dismiss(toast.id)}><X size={20} aria-hidden="true" /></button>
   </div>;
 }

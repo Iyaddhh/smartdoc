@@ -10,6 +10,7 @@ interface DropzoneProps {
   multiple?: boolean; allowLargePptx?: boolean; disabled?: boolean; compact?: boolean;
 }
 
+const sheets = ["xlsx", "docx", "pdf", "pptx", "jpg"];
 const formatNames: Record<string, string> = { ".pdf": "PDF", ".docx": "Word", ".xlsx": "Excel", ".pptx": "PowerPoint", ".jpg": "JPG", ".png": "PNG" };
 
 function limitText(accept: string, guest: boolean, allowLargePptx = false) {
@@ -55,14 +56,18 @@ export default function Dropzone({ title, accept, guest, onFiles, multiple = fal
   }
 
   const formats = accept.split(",").map((item) => formatNames[item.trim()]).filter(Boolean).join(", ");
+  const art = sheets.filter((type) => accept.includes(`.${type}`));
   return <div className={`dropzone${over ? " is-over" : ""}${error ? " is-error" : ""}${compact ? " dropzone--compact" : ""}`}
     onDragOver={(event) => { event.preventDefault(); if (!locked) setOver(true); }}
-    onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); }} onDrop={drop}>
-    {over ? <FileSheet name="pdf" width={compact ? 40 : 58} /> : error ? <CircleAlert size={34} aria-hidden="true" /> : checking ? <span className="spinner" aria-hidden="true" /> : <Upload size={34} aria-hidden="true" />}
+    onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false); }} onDrop={drop}
+    // The button is the keyboard control; clicking anywhere else in the area is a shortcut to it.
+    onClick={(event) => { if (!compact && !locked && !(event.target as Element).closest("button, input")) input.current?.click(); }}>
+    {error ? <CircleAlert size={34} aria-hidden="true" /> : checking ? <span className="spinner" aria-hidden="true" />
+      : !compact && <div className="dropzone__art" aria-hidden="true">{art.map((type) => <FileSheet key={type} name={type} width={type === "pdf" ? 88 : 70} />)}</div>}
     <h2>{over ? "Lepaskan di sini" : checking ? "Memeriksa berkas…" : error ? "Berkas belum bisa dipakai" : title}</h2>
-    {error ? <p role="alert">{error}</p> : <p><span className="only-wide">Seret ke sini, atau pilih dari perangkat.</span> {formats}.</p>}
-    <button type="button" className={`btn${error || compact ? " btn--soft" : ""}`} disabled={locked} onClick={() => input.current?.click()}>{error ? "Pilih berkas lain" : multiple ? "Pilih berkas" : "Pilih berkas"}</button>
-    <small>{limitText(accept, guest, allowLargePptx)}</small>
+    {error ? <p role="alert">{error}</p> : art.length > 1 && <p>{formats}</p>}
+    <button type="button" className={`btn${error || compact ? " btn--soft" : ""}`} disabled={locked} onClick={() => input.current?.click()}><Upload size={18} aria-hidden="true" />{error ? "Pilih berkas lain" : "Pilih dari perangkat"}</button>
+    <small>{!compact && <span className="only-wide">Bisa juga diseret ke sini. </span>}{limitText(accept, guest, allowLargePptx)}.</small>
     <input ref={input} type="file" className="sr-only" tabIndex={-1} aria-label={title} accept={accept} multiple={multiple} disabled={locked}
       onChange={(event) => void choose(Array.from(event.target.files || []))} />
   </div>;

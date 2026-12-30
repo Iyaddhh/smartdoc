@@ -39,9 +39,12 @@ Huruf: Plus Jakarta Sans untuk seluruh UI, Outfit hanya untuk nama logo. Keduany
 | Bagian | Pedoman |
 | --- | --- |
 | Publik | Header melayang berbentuk pil: ujung membulat, berjarak dari tepi layar, latar kaca tembus pandang, dan tetap di atas saat halaman digeser; "Semua alat" berbingkai dengan ikon dan "Masuk" memakai tombol utama biru dengan ikon, keduanya mendapat garis tegas, cincin lembut dan sedikit terangkat saat disentuh kursor, isi maksimum 1.168px, footer satu baris |
-| Workspace | Navigasi kiri 232px di atas gradasi, isi di permukaan putih dengan sudut kiri atas membulat |
+| Modal hasil | Di tengah layar: gambar status (`StateArt` done, failed, wait atau mail), judul, satu kalimat, dan tombol. Hasil proses dokumen menawarkan Unduh hasil dan Lihat hasil; kegagalan proses menawarkan Proses ulang dan Ubah pilihan |
+| Dashboard Admin | Kartu di atas latar tenang, tanpa lembar tunggal. Urutan: yang perlu ditangani (tiket belum dikerjakan, proses gagal, proses berjalan) dengan tautan, grafik batang harian berhasil/gagal, tingkat berhasil, pengguna, peringkat alat, status tiket. Ikon berwarna peringatan hanya bila angkanya lebih dari nol. Angka tiap batang muncul saat disentuh kursor, diketuk, atau dengan panah keyboard; tabel angkanya hanya untuk pembaca layar |
+| Akun dan Admin | Latar satu warna biru sangat muda tanpa gradasi maupun hiasan; warna hanya dari gambar berkas dan tombol. Navigasi berupa bilah putih melayang di kiri: 228px dengan nama menu lengkap di samping ikon, dan 92px dengan nama pendek di bawah ikon pada lebar 769-1100px; di HP menjadi bilah di bawah layar dan header berisi logo serta avatar. Judul halaman berada di atas latar, isinya di lembar putih setinggi isinya. Sudut pada halaman kerja lebih tegas daripada halaman publik: lembar 16px, kartu 14px, bilah 18px, isian 10px. Di HP bilah bawah disembunyikan selama berkas sedang disiapkan atau diproses agar tidak menutupi tombol utama |
+| Alat, sebelum memilih berkas | Area pilih berkas di kiri dengan gambar jenis berkas yang diterima alat tersebut; seluruh areanya bisa diklik. Kanan: langkah singkat alat. Satu kolom sampai 1020px |
 | Alat | Dua kolom: pratinjau di kiri, panel pilihan 360-392px di kanan. Di bawah 960px menjadi satu kolom |
-| HP (maks. 768px) | Header dengan logo dan tombol menu; menu layar penuh. Tombol utama alat menempel di bawah layar |
+| HP (maks. 768px) | Bilah bawah berisi paling banyak lima tujuan; Admin menampilkan empat menu utama dan "Lainnya" untuk Layanan, Audit, Batas, Profil dan Keluar. Tombol utama alat menempel di bawah layar |
 
 Tidak ada geser horizontal halaman pada 320px. Target sentuh minimal 44px di HP. Tabel lebar berubah menjadi daftar di HP.
 

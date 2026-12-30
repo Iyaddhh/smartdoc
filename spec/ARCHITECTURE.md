@@ -89,6 +89,8 @@ Head repository adalah `022_remove_storage_calendar`; migration 014–021 dijela
 
 `components/ui/SortableList.tsx` menangani draft urutan berkas (daftar) dan halaman (grid) melalui pointer capture dan keyboard; `components/tools/FileOrder.tsx` memakainya untuk `File[]`. Callback hanya menerapkan susunan saat drop/konfirmasi, sehingga hover tidak memicu preview/upload ulang. Identitas `File` dan byte sumber dipertahankan. Perubahan source/disabled membatalkan draft tanpa menimpa input baru.
 
+`lib/file-pages.ts` membuat gambar halaman PDF/gambar di browser memakai PDF.js (`pdfjs-dist`, dimuat saat diperlukan, worker dari origin sendiri), satu berkas dalam satu waktu; `FileThumb` memakainya pada daftar Gabung dan Konversi gambar (T-214).
+
 `useToolProcess` memiliki job ID, document ID, hasil terminal, submitting/error dan pemulihan untuk akun; komponen alat hanya menyimpan pilihan. `hooks/usePreview.ts` memuat pratinjau sumber dan hasil, mengabaikan respons pilihan lama, dan mencoba lagi sampai empat kali saat slot pratinjau sedang dipakai (429). Tidak ada cache global lintas sesi/sumber.
 
 Preview backend memakai renderer thumbnail bersama yang mengembalikan data URL dari worker. Handler async memanggil `async_convert_office_to_pdf` langsung; wrapper sinkron tetap tersedia bagi engine sinkron. Merger info menambahkan thumbnail setelah konversi Office yang sama. Ownership, batas input dan cleanup tetap berlaku.
@@ -124,9 +126,9 @@ Onboarding juga menghormati error pemeriksaan sesi; gangguan layanan tidak menga
 | `/akses-ditolak`, `/layanan-tidak-tersedia` | Shared ErrorScreen dan ServiceUnavailable; halaman bantuan publik |
 | `/dashboard`, `/alat` | `components/workspace/Dashboard.tsx`, `ToolList.tsx` |
 | `/riwayat-dokumen` | `components/history/History.tsx` |
-| `/administration` dan users/detail/processes/health/audit/settings/support | `components/admin/*`, `components/support/*`; navigasi di `components/layout/Sidebar.tsx` |
+| `/administration` dan users/detail/processes/health/audit/settings/support | `components/admin/*`, `components/support/*`; navigasi di `components/layout/WorkspaceNav.tsx` |
 
-`app/(user)/layout.tsx` memasang AuthGate dan Sidebar. Route group ini juga menampung console Admin; AuthGate membedakan role berdasarkan URL dan memaksa onboarding sebelum workspace. Ini bukan pengganti dependency authorization backend.
+`app/(user)/layout.tsx` memasang AuthGate, yang menampilkan `WorkspaceNav` untuk akun dan Admin (T-215, T-217). Isi di bawah `PageHeading` dibungkus `components/ui/PageBody.tsx`. Route group ini juga menampung console Admin; AuthGate membedakan role berdasarkan URL dan memaksa onboarding sebelum workspace. Ini bukan pengganti dependency authorization backend.
 
 Nama unduhan riwayat dan isi ZIP dibuat `result_filename` di backend: nama ubahan pengguna selalu diberi ekstensi berkas tersimpan bila belum ada (T-201).
 
@@ -142,7 +144,7 @@ Tamu dan akun memakai komponen alat yang sama di `components/tools/`: `ToolScree
 
 Progres dipusatkan pada `lib/processing-progress.ts`: nilai API finite 0-100 dipakai pada status processing, selain itu indeterminate. Progres unggah berasal dari `XMLHttpRequest.upload` di `lib/upload-request.ts`, dipakai `sessionFetch` hanya bila `onUploadProgress` diberikan. Membatalkan sebelum semua byte terkirim menghentikan request; sesudahnya pembatalan tidak ditawarkan karena server mungkin sudah membuat job. XHR same-origin selalu membawa cookie, termasuk ke `/api/guest/*`; endpoint tersebut tidak membaca sesi dan tidak menulis riwayat.
 
-`components/ui/Modal.tsx` memusatkan native dialog, background inert, scroll lock dan pemulihan fokus untuk panduan, konfirmasi (`ConfirmDialog`), pratinjau layar penuh dan menu HP. Kontraknya mengikuti [aksesibilitas](DESIGN.md#aksesibilitas).
+`components/Result.tsx` (`showSuccess`, `showFailure`, `showResult`) menampilkan hasil aksi dari satu host di root layout sehingga tetap terlihat setelah berpindah halaman (T-220). `components/ui/Modal.tsx` memusatkan native dialog, background inert, scroll lock dan pemulihan fokus untuk panduan, konfirmasi (`ConfirmDialog`), pratinjau layar penuh dan menu HP. Kontraknya mengikuti [aksesibilitas](DESIGN.md#aksesibilitas).
 
 Beranda berisi pilihan alat; setiap alat memiliki URL publik dan memakai `PublicShell` untuk navigasi/footer.
 
@@ -210,7 +212,7 @@ Migration 015_support_statuses memperbarui check constraint status dan memetakan
 
 Service bersama memusatkan scope, snapshot serializer, locks dan transisi. Mutasi mengunci owner account sebelum ticket; pembuatan dan reopen menghitung batas tiket aktif di bawah owner lock, reply dan status memakai ticket lock, version dinaikkan satu kali per mutasi. Retry nonce diperiksa sebelum batas/status agar request yang sudah berhasil dapat dipulihkan tanpa duplikasi. Status expected_version diperiksa sebelum write; receipt memakai UPSERT GREATEST dengan sequence teramati, bukan penandaan semua pesan terbaru. Tidak meneruskan email/UUID Admin kepada User; respons Admin hanya menambah pengirim tiket. Handler error fitur menyamarkan exception internal agar SQL/body percakapan tidak masuk log umum. API envelope/session/CSRF/no-store mengikuti transport yang tersedia.
 
-Frontend memakai components/support bersama untuk list/detail dengan prop role, lib/api/support untuk DTO/transport dan hook badge dalam Sidebar (satu sumber bagi menu Admin/User). Route /bantuan dan /bantuan/[id], serta /administration/support dan /administration/support/[id]. Halaman dynamic params mengikuti Promise params Next.js terpasang. Polling hanya dokumen terlihat dan tidak overlap, berhenti saat unmount; respons lama diabaikan. Draft dan nonce retry tidak disimpan di localStorage. Pesan dirender sebagai teks React, tidak memakai HTML aktif. Badge/menu disegarkan setelah read/create/reply melalui event lokal tanpa membuat notification service baru.
+Frontend memakai components/support bersama untuk list/detail dengan prop role, lib/api/support untuk DTO/transport dan hook badge dalam WorkspaceNav (satu sumber bagi menu Admin/User). Route /bantuan dan /bantuan/[id], serta /administration/support dan /administration/support/[id]. Halaman dynamic params mengikuti Promise params Next.js terpasang. Polling hanya dokumen terlihat dan tidak overlap, berhenti saat unmount; respons lama diabaikan. Draft dan nonce retry tidak disimpan di localStorage. Pesan dirender sebagai teks React, tidak memakai HTML aktif. Badge/menu disegarkan setelah read/create/reply melalui event lokal tanpa membuat notification service baru.
 
 ### Kontrak penguatan Admin P2
 
@@ -345,7 +347,7 @@ Extra fields ditolak pada schema auth/Admin. Nilai enum dan rentang lainnya meng
 
 Tujuh private process endpoints menggunakan multipart `file` atau repeated `files`; `custom_title` tersedia sesuai handler. Input dokumen tersimpan dan opsi simpan ke workspace tidak tersedia ([FR-04](PRD.md#fr-04--penyimpanan-dokumen-dihapus)). Guest memakai repeated `files`, serta mengirim hasil secara sinkron tanpa job polling.
 
-`POST /api/merger/info` mengembalikan `filename`, `file_size`, `total_pages`, serta `thumbnail` dan `thumbnails` satu halaman pertama untuk PDF/Office. Input gambar menghasilkan `total_pages=1` dan `thumbnails=[]`; uploader membuat preview gambar lokal. `POST /api/splitter/info` menerima PDF/DOCX dan mengembalikan metadata serta `thumbnails` seluruh halaman. `POST /api/documents/first-page-preview` mengembalikan `thumbnail`, `thumbnails`, `total_pages`, `filename` untuk halaman `page` yang dipilih (default 1). Ketiganya memakai envelope JSON, autentikasi dan batas preview yang sudah ada. Handoff info ke uploader tidak menyimpan hasil di cache lintas sesi.
+`POST /api/merger/info` mengembalikan `filename`, `file_size`, `total_pages`, serta `thumbnail` dan `thumbnails` satu halaman pertama untuk PDF/Office. Input gambar menghasilkan `total_pages=1` dan `thumbnails=[]`; uploader membuat preview gambar lokal. `POST /api/splitter/info` menerima PDF/DOCX dan mengembalikan metadata serta `thumbnails` seluruh halaman. `POST /api/documents/first-page-preview` mengembalikan `thumbnail`, `thumbnails`, `total_pages`, `filename` untuk halaman `page` yang dipilih (default 1); dengan form `all_pages=true`, `thumbnails` berisi seluruh halaman (T-214). Pratinjau seluruh halaman memakai `render_preview_pages` bersama: JPEG 110 DPI sampai 10 halaman, 80 DPI sampai 25, selebihnya 60, agar ukuran respons tetap terkendali. Ketiganya memakai envelope JSON, autentikasi dan batas preview yang sudah ada. Handoff info ke uploader tidak menyimpan hasil di cache lintas sesi.
 
 Ukuran per-file PPTX pada backend validator adalah 100 MB, tetapi total batch normal tetap 35 MB. Pengecualian total 100 MB berlaku pada kompresi PPTX. Frontend opt-in `allowLargePptx` dipakai kompresi; converter/merger tetap memakai batas biasa. Jadi dukungan kompresi 100 MB tidak berarti setiap tool menerima PPTX 100 MB.
 
@@ -397,7 +399,7 @@ Batas PPTX adalah 100 MB, request multipart 102 MB, 20.000 internal entries, 512
 
 `services/admin_reporting.py` memakai response projections eksplisit. `/api/admin/jobs` tidak mengambil raw job error atau join private documents; hanya process metadata dan `PROCESS_FAILED`, dengan feature/status filters serta pagination. Monitoring awal menampilkan seluruh active jobs lintas tanggal. History default 24 jam berdasarkan creation time, dengan pilihan 7 hari/all-time; filter waktu tidak menghapus record. Audit mengklasifikasikan account/session actions yang dikenal dan menyembunyikan arbitrary free text.
 
-Daftar akun berisi 10 record, job/audit 25, dengan total counts. Nomor baris berkelanjutan dan pagination hanya muncul di atas 10 akun. Baris/email tidak bernavigasi; access-settings icon yang keyboard-accessible membuka `/administration/users/[id]`. `/api/admin/users/{id}` mengembalikan allowlisted account metadata.
+Daftar akun berisi 10 record, job/audit 25, dengan total counts. `GET /api/admin/users` menerima `search` (nama/email, wildcard di-escape) dan `group` (`inactive`, `unverified`), serta mengembalikan `id`, `email`, `display_name`, `role`, `is_active`, `email_verified`, `created_at` dan `counts` per kelompok untuk pencarian yang sama (T-219). Pagination hanya muncul di atas 10 akun. Seluruh baris adalah tautan ke `/administration/users/[id]`. `/api/admin/users/{id}` mengembalikan allowlisted account metadata.
 
 Status changes dan session revocation berada di detail akun. Password hashes, session tokens, dan isi dokumen tidak dikembalikan. Akun tidak ditemukan menghasilkan 404; non-Admin ditolak. Mutations dicatat dalam audit. Suspend mengunci account row dan mencabut sesi; Admin tidak dapat disuspend dari panel. Ownership policy tetap berlaku pada download.
 

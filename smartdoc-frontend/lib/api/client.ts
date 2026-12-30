@@ -53,7 +53,7 @@ export async function apiFetch<T>(path: string, init?: SessionInit): Promise<Api
       success: false,
       data: null,
       message: "Respons server tidak valid. Periksa status sebelum mencoba lagi.",
-      error: "INVALID_RESPONSE",
+      error: "Respons server tidak valid. Periksa status sebelum mencoba lagi.",
       outcomeUnknown: mutation,
     };
   } catch (error) {

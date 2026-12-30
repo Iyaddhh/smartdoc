@@ -4,18 +4,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Download, MoreHorizontal, Pencil, RefreshCw, Search, Trash2, X } from "lucide-react";
 import DownloadLink from "@/components/DownloadLink";
+import { showFailure, showSuccess, showUnfinished } from "@/components/Result";
 import { showToast } from "@/components/Toast";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import FileSheet from "@/components/ui/FileSheet";
 import Modal from "@/components/ui/Modal";
 import { ErrorText } from "@/components/ui/Notice";
+import PageBody from "@/components/ui/PageBody";
 import PageHeading from "@/components/ui/PageHeading";
 import Pagination from "@/components/ui/Pagination";
 import StatePanel from "@/components/ui/StatePanel";
 import { batchDownloadDocuments, getDownloadUrl, listDocuments, permanentlyDeleteDocuments, renameDocument } from "@/lib/api/documents";
 import type { DocumentItem } from "@/lib/api/types";
 import { dateTime, formatBytes } from "@/lib/format";
-import { isCompletedResponse, mutationFailure } from "@/lib/success-feedback";
+import { isCompletedResponse } from "@/lib/success-feedback";
 import { toolName, tools, type ToolId } from "@/lib/tools";
 import { Availability, documentFile, documentName, Quota, RowsSkeleton } from "./HistoryParts";
 
@@ -35,7 +37,7 @@ export default function History() {
   const [renaming, setRenaming] = useState<DocumentItem | null>(null);
   const [removing, setRemoving] = useState<DocumentItem[]>([]);
   const [busy, setBusy] = useState<"" | "rename" | "delete" | "zip">("");
-  const [actionError, setActionError] = useState("");
+  const [nameError, setNameError] = useState("");
   const version = useRef(0);
   const guard = useRef(false);
 
@@ -74,24 +76,24 @@ export default function History() {
 
   async function exclusive(kind: typeof busy, action: () => Promise<void>) {
     if (guard.current) return;
-    guard.current = true; setBusy(kind); setActionError("");
+    guard.current = true; setBusy(kind);
     try { await action(); } finally { guard.current = false; setBusy(""); }
   }
   const rename = (name: string) => exclusive("rename", async () => {
-    if (!renaming || !name.trim()) { setActionError("Nama berkas tidak boleh kosong."); return; }
+    if (!renaming || !name.trim()) { setNameError("Nama berkas tidak boleh kosong."); return; }
     const response = await renameDocument(renaming.id, name.trim());
-    if (!isCompletedResponse(response)) { setActionError(mutationFailure(response)); return; }
+    if (!isCompletedResponse(response)) { showUnfinished(response, "Nama belum diganti"); return; }
     setListing((current) => current && { ...current, items: current.items.map((item) => item.id === renaming.id ? { ...item, custom_name: response.data?.custom_name || name.trim() } : item) });
     setRenaming(null);
-    showToast("success", "Nama berkas sudah diganti.");
+    showSuccess("Nama berkas sudah diganti.", "Nama diganti");
   });
   const remove = () => exclusive("delete", async () => {
     const ids = removing.map((item) => item.id);
     const response = await permanentlyDeleteDocuments(ids);
-    if (!isCompletedResponse(response)) { setActionError(mutationFailure(response)); return; }
+    if (!isCompletedResponse(response)) { showUnfinished(response, "Berkas belum dihapus"); return; }
     setSelected((current) => new Set([...current].filter((id) => !ids.includes(id))));
     setRemoving([]);
-    showToast("success", `${response.data?.deleted_count ?? ids.length} berkas dihapus permanen.`);
+    showSuccess(`${response.data?.deleted_count ?? ids.length} berkas dihapus permanen.`, "Berkas dihapus");
     if (ids.length === items.length && page > 1) setPage(page - 1); else await load();
   });
   const downloadZip = () => exclusive("zip", async () => {
@@ -102,15 +104,15 @@ export default function History() {
       link.href = url; link.download = `smartdoc-${new Date().toISOString().slice(0, 10)}.zip`; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast("info", "Unduhan dimulai. Periksa daftar unduhan browser Anda.");
-    } catch (error) { showToast("error", error instanceof Error ? error.message : "ZIP belum bisa diunduh."); }
+    } catch (error) { showFailure(error instanceof Error ? error.message : "ZIP belum bisa diunduh.", "ZIP belum bisa diunduh"); }
   });
 
   const actions = (item: DocumentItem) => {
     const name = documentName(item);
     return <>
       {item.download_available && <DownloadLink className="icon-btn" href={getDownloadUrl(item.id)} download={name} aria-label={`Unduh ${name}`} title="Unduh"><Download size={19} aria-hidden="true" /></DownloadLink>}
-      <button type="button" className="icon-btn" aria-label={`Ganti nama ${name}`} title="Ganti nama" onClick={() => { setActionError(""); setRenaming(item); }}><Pencil size={18} aria-hidden="true" /></button>
-      <button type="button" className="icon-btn icon-btn--danger" aria-label={`Hapus ${name}`} title="Hapus" onClick={() => { setActionError(""); setRemoving([item]); }}><Trash2 size={18} aria-hidden="true" /></button>
+      <button type="button" className="icon-btn" aria-label={`Ganti nama ${name}`} title="Ganti nama" onClick={() => { setNameError(""); setRenaming(item); }}><Pencil size={18} aria-hidden="true" /></button>
+      <button type="button" className="icon-btn icon-btn--danger" aria-label={`Hapus ${name}`} title="Hapus" onClick={() => { setRemoving([item]); }}><Trash2 size={18} aria-hidden="true" /></button>
     </>;
   };
   const counts = listing?.feature_counts;
@@ -120,6 +122,7 @@ export default function History() {
 
   return <>
     <PageHeading title="Riwayat" actions={<>{quota && <Quota used={quota.used_bytes} limit={quota.limit_bytes} />}<button type="button" className="icon-btn" aria-label="Perbarui riwayat" title="Perbarui" disabled={loading} onClick={() => void load()}><RefreshCw size={19} aria-hidden="true" /></button></>} />
+    <PageBody>
     <div className="history-tools">
       <label className="input-search"><span className="sr-only">Cari nama berkas</span><Search size={19} aria-hidden="true" /><input className="input" type="search" placeholder="Cari nama berkas" value={draft} onChange={(event) => setDraft(event.target.value)} /></label>
       <div className="chips chips--scroll" role="group" aria-label="Filter alat">{filters.map(([id, label, count]) => <button key={id || "all"} type="button" className="chip" aria-pressed={feature === id} onClick={() => { setFeature(id); resetView(); }}>{label}{count !== undefined && ` ${count}`}</button>)}</div>
@@ -127,7 +130,7 @@ export default function History() {
     {picked.length > 0 && <div className="batch-bar" role="region" aria-label="Tindakan untuk berkas terpilih">
       <strong role="status">{picked.length} berkas dipilih</strong>
       <button type="button" className="btn btn--light btn--sm" disabled={Boolean(busy) || !picked.some((item) => item.download_available)} onClick={() => void downloadZip()}><Download size={18} aria-hidden="true" />{busy === "zip" ? "Menyiapkan…" : "Unduh ZIP"}</button>
-      <button type="button" className="btn btn--danger btn--sm" disabled={Boolean(busy)} onClick={() => { setActionError(""); setRemoving(picked); }}>Hapus</button>
+      <button type="button" className="btn btn--danger btn--sm" disabled={Boolean(busy)} onClick={() => { setRemoving(picked); }}>Hapus</button>
       <button type="button" className="icon-btn" aria-label="Batalkan pilihan" onClick={() => setSelected(new Set())}><X size={19} aria-hidden="true" /></button>
     </div>}
     {readError ? <StatePanel kind="failed" title="Riwayat belum bisa dimuat" role="alert" actions={<button type="button" className="btn" disabled={loading} onClick={() => void load()}>Muat ulang</button>}><p>{readError}</p></StatePanel>
@@ -147,23 +150,24 @@ export default function History() {
             </li>)}</ul>
             <Pagination page={page} totalItems={listing.total_items} pageSize={pageSize} noun="berkas" loading={loading} onPageChange={(next) => { setPage(next); setSelected(new Set()); window.scrollTo({ top: 0 }); }} onPageSizeChange={(size) => { setPageSize(size); resetView(); }} />
           </>}
+    </PageBody>
     <Modal open={menu !== null} onClose={() => setMenu(null)} aria-label="Tindakan berkas" className="modal--sheet">
       {menu && <div className="dialog menu-sheet">
         <div className="file"><FileSheet name={documentFile(menu)} /><div className="file__text"><strong>{documentName(menu)}</strong><small>{toolName(menu.feature)}</small></div><button type="button" className="icon-btn" aria-label="Tutup" onClick={() => setMenu(null)}><X size={19} aria-hidden="true" /></button></div>
         {menu.download_available && <DownloadLink href={getDownloadUrl(menu.id)} download={documentName(menu)}><Download size={20} aria-hidden="true" />Unduh</DownloadLink>}
-        <button type="button" onClick={() => { setActionError(""); setRenaming(menu); setMenu(null); }}><Pencil size={20} aria-hidden="true" />Ganti nama</button>
-        <button type="button" className="tone-bad" onClick={() => { setActionError(""); setRemoving([menu]); setMenu(null); }}><Trash2 size={20} aria-hidden="true" />Hapus</button>
+        <button type="button" onClick={() => { setNameError(""); setRenaming(menu); setMenu(null); }}><Pencil size={20} aria-hidden="true" />Ganti nama</button>
+        <button type="button" className="tone-bad" onClick={() => { setRemoving([menu]); setMenu(null); }}><Trash2 size={20} aria-hidden="true" />Hapus</button>
       </div>}
     </Modal>
     <Modal open={renaming !== null} onClose={busy ? undefined : () => setRenaming(null)} aria-labelledby="rename-title">
       {renaming && <form className="dialog" aria-busy={busy === "rename"} onSubmit={(event) => { event.preventDefault(); void rename(String(new FormData(event.currentTarget).get("name") || "")); }}>
         <h2 id="rename-title">Ganti nama berkas</h2>
         <label className="field">Nama baru<input className="input" name="name" data-modal-autofocus required maxLength={255} defaultValue={documentName(renaming)} disabled={busy === "rename"} /></label>
-        <ErrorText>{actionError}</ErrorText>
+        <ErrorText>{nameError}</ErrorText>
         <div className="dialog__actions"><button type="button" className="btn btn--soft" disabled={Boolean(busy)} onClick={() => setRenaming(null)}>Batal</button><button type="submit" className="btn" disabled={Boolean(busy)}>{busy === "rename" ? "Menyimpan…" : "Simpan nama"}</button></div>
       </form>}
     </Modal>
-    <ConfirmDialog open={removing.length > 0} title={removeTitle} confirmLabel={removing.length === 1 ? "Hapus berkas" : `Hapus ${removing.length} berkas`} busyLabel="Menghapus…" danger busy={busy === "delete"} error={actionError} onConfirm={() => void remove()} onClose={() => setRemoving([])}>
+    <ConfirmDialog open={removing.length > 0} title={removeTitle} confirmLabel={removing.length === 1 ? "Hapus berkas" : `Hapus ${removing.length} berkas`} busyLabel="Menghapus…" danger busy={busy === "delete"} onConfirm={() => void remove()} onClose={() => setRemoving([])}>
       <p>Berkas dan catatan riwayatnya dihapus permanen, dan tidak bisa dikembalikan.</p>
       {removing.length > 1 && <ul className="notes">{removing.slice(0, 5).map((item) => <li key={item.id}>{documentName(item)}</li>)}{removing.length > 5 && <li>dan {removing.length - 5} berkas lain</li>}</ul>}
     </ConfirmDialog>

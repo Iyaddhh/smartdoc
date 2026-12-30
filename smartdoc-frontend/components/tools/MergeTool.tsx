@@ -65,16 +65,16 @@ export default function MergeTool({ guest }: { guest: boolean }) {
 
   let form;
   if (!inserting) form = !files.length
-    ? <EmptyTool guest={guest} error={choiceError}><Dropzone title="Pilih beberapa berkas" accept={ACCEPT} guest={guest} multiple onFiles={(next) => accept(next, () => setFiles(next))} /></EmptyTool>
-    : <WorkForm label="Gabung berkas" guest={guest} locked={run.locked} disabled={files.length < 2} error={choiceError || run.error} submitLabel={files.length < 2 ? "Tambah berkas lagi" : `Gabungkan ${files.length} berkas`} onSubmit={() => void start()}
+    ? <EmptyTool tool="merger" guest={guest} error={choiceError}><Dropzone title="Pilih beberapa berkas" accept={ACCEPT} guest={guest} multiple onFiles={(next) => accept(next, () => setFiles(next))} /></EmptyTool>
+    : <WorkForm label="Gabung berkas" guest={guest} locked={run.locked} disabled={files.length < 2} error={choiceError} submitLabel={files.length < 2 ? "Tambah berkas lagi" : `Gabungkan ${files.length} berkas`} onSubmit={() => void start()}
       stage={<section className="panel" aria-label="Berkas yang digabung"><h2>{files.length} berkas</h2>
         <FileOrder files={files} disabled={run.locked} onChange={(next) => { run.reset(); setFiles(next); }} />
         <Dropzone compact title="Tambah berkas" accept={ACCEPT} guest={guest} multiple disabled={run.locked} onFiles={(added) => { const next = [...files, ...added]; accept(next, () => setFiles(next)); }} /></section>}>
       <p className="muted">Semua berkas menjadi satu PDF, sesuai urutan di daftar.</p>{nameField}
     </WorkForm>;
   else form = !main
-    ? <EmptyTool guest={guest} error={choiceError}><Dropzone title="Pilih dokumen utama" accept={ACCEPT} guest={guest} onFiles={([next]) => accept([next, ...(extra ? [extra] : [])], () => setMain(next))} /></EmptyTool>
-    : <WorkForm label="Sisipkan dokumen" guest={guest} locked={run.locked} disabled={!extra || (position === "custom" && !afterValid)} error={choiceError || run.error} submitLabel="Sisipkan dokumen" onSubmit={() => void start()}
+    ? <EmptyTool tool="merger" guest={guest} error={choiceError}><Dropzone title="Pilih dokumen utama" accept={ACCEPT} guest={guest} onFiles={([next]) => accept([next, ...(extra ? [extra] : [])], () => setMain(next))} /></EmptyTool>
+    : <WorkForm label="Sisipkan dokumen" guest={guest} locked={run.locked} disabled={!extra || (position === "custom" && !afterValid)} error={choiceError} submitLabel="Sisipkan dokumen" onSubmit={() => void start()}
       stage={<PreviewStage preview={mainPreview} name={main.name}>
         <div className="stage__head"><strong>Susunan hasilnya</strong></div>
         <div className="pages">{mainFrame.slice(0, cut).map(original(0))}{extraFrame.map((src, index) => tile(src, `Sisipan ${index + 1}`, true))}{mainFrame.slice(cut).map(original(cut))}</div>

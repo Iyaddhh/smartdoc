@@ -4,13 +4,11 @@ import { useState } from "react";
 import { convertFile } from "@/lib/api/converter";
 import { getConversionFormats, type ConversionFormat } from "@/lib/conversion-formats";
 import { fileSetError, isImageFile, totalSize } from "@/lib/file-validation";
-import { usePreview } from "@/hooks/usePreview";
 import { useToolRun } from "@/hooks/useToolRun";
 import Dropzone from "./Dropzone";
 import FileOrder from "./FileOrder";
-import PageImage from "./PageImage";
-import PreviewStage from "./PreviewStage";
 import { ChosenFile } from "./SourceCard";
+import SourceStage from "./SourceStage";
 import { EmptyTool, Options, WorkForm } from "./ToolLayout";
 import ToolScreen from "./ToolScreen";
 
@@ -30,7 +28,6 @@ export default function ConvertTool({ guest }: { guest: boolean }) {
   const [name, setName] = useState("");
   const [choiceError, setChoiceError] = useState("");
   const images = files.length > 0 && files.every((file) => isImageFile(file.name));
-  const preview = usePreview("converter", guest, images ? null : files[0] ?? null);
 
   function choose(next: File[]) {
     const available = getConversionFormats(next);
@@ -49,14 +46,14 @@ export default function ConvertTool({ guest }: { guest: boolean }) {
   });
 
   return <ToolScreen tool="converter" run={run} fileName={files.length > 1 ? `${files.length} gambar` : files[0]?.name ?? ""} processingTitle={`Mengubah ke ${targets[format]}`} againLabel="Ubah berkas lain" onAgain={clear} onRetry={() => void start()}>
-    {!files.length ? <EmptyTool guest={guest} error={choiceError}><Dropzone title="Pilih berkas" accept={ACCEPT} guest={guest} multiple onFiles={choose} /></EmptyTool>
-      : <WorkForm label="Konversi" guest={guest} locked={run.locked} disabled={false} error={choiceError || run.error} submitLabel={images ? files.length > 1 ? `Jadikan satu PDF` : "Ubah ke PDF" : `Ubah ke ${targets[format]}`} onSubmit={() => void start()}
+    {!files.length ? <EmptyTool tool="converter" guest={guest} error={choiceError}><Dropzone title="Pilih berkas" accept={ACCEPT} guest={guest} multiple onFiles={choose} /></EmptyTool>
+      : <WorkForm label="Konversi" guest={guest} locked={run.locked} disabled={false} error={choiceError} submitLabel={images ? files.length > 1 ? `Jadikan satu PDF` : "Ubah ke PDF" : `Ubah ke ${targets[format]}`} onSubmit={() => void start()}
         stage={images ? <section className="panel" aria-label="Gambar yang dipilih">
           <h2>{files.length} gambar, sesuai urutan halaman</h2>
           <FileOrder files={files} disabled={run.locked} onChange={(next) => next.length ? choose(next) : clear()} />
           <Dropzone compact title="Tambah gambar" accept=".jpg,.jpeg,.png" guest={guest} multiple disabled={run.locked} onFiles={(added) => choose([...files, ...added])} />
-        </section> : <PreviewStage preview={preview} name={files[0].name}><div className="stage__single"><PageImage src={preview.data?.thumbnails[0]} label="Halaman 1" /></div></PreviewStage>}>
-        {!images && <ChosenFile name={files[0].name} size={files[0].size} pages={preview.data?.total} onChange={clear} />}
+        </section> : <SourceStage name={files[0].name} size={files[0].size} target={format} />}>
+        {!images && <ChosenFile name={files[0].name} size={files[0].size} onChange={clear} />}
         <Options name="output_format" legend="Ubah menjadi" value={format} onChange={setFormat} options={getConversionFormats(files).map((value) => ({ value, ...formats[value] }))} />
         <label className="field">Nama hasil (opsional)<input className="input" maxLength={150} value={name} placeholder="Sama dengan nama berkas asli" onChange={(event) => setName(event.target.value)} /></label>
       </WorkForm>}

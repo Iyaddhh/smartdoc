@@ -28,7 +28,7 @@ from app.services.splitter import (
     split_all_single_pages,
 )
 from app.services.document_jobs import start_job, complete_job, fail_job
-from app.services.pdf_rendering import render_thumbnail
+from app.services.pdf_rendering import render_preview_pages
 from app.core.workers import run_engine
 from app.core.security import get_current_user
 from app.services.job_files import staged_job_files, cleanup_job_files
@@ -42,13 +42,10 @@ router = APIRouter(
 ALLOWED_SPLIT_EXTENSIONS = {".pdf", ".docx"}
 
 
-def _generate_thumbnails(pdf_path: str, max_pages: int = 50) -> List[str]:
-    """Generates base64 data URL thumbnails for document pages."""
+def _generate_thumbnails(pdf_path: str) -> List[str]:
+    """Page previews; a failed preview still returns the document information."""
     try:
-        thumbs = []
-        for index in range(min(validate_pdf_pages(pdf_path), max_pages)):
-            thumbs.append(render_thumbnail(pdf_path, index, 60, "JPEG"))
-        return thumbs
+        return render_preview_pages(pdf_path)["thumbnails"]
     except Exception as e:
         logger.warning(f"Thumbnail generation notice: {e}")
         return []
@@ -183,7 +180,7 @@ async def get_document_info(request: Request, inputs: list[UploadFile] = Depends
             working_pdf = temp_pdf_to_clean
 
         total_pages = await run_engine(validate_pdf_pages, working_pdf)
-        thumbnails = await run_engine(_generate_thumbnails, working_pdf, settings.MAX_PDF_PAGES)
+        thumbnails = await run_engine(_generate_thumbnails, working_pdf)
 
         return ok_response(
             data={

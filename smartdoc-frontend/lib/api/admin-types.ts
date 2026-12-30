@@ -1,5 +1,9 @@
 export interface PageResult<T> { items: T[]; total: number; page: number; page_size: number }
 export interface Account { id: string; email: string; role: "user" | "admin"; is_active: boolean; email_verified: boolean }
+export type AccountGroup = "inactive" | "unverified";
+/** `display_name`, `created_at` and `counts` are missing when the server is older than this page. */
+export interface AccountRow extends Account { display_name?: string | null; created_at?: string }
+export interface AccountPage extends PageResult<AccountRow> { counts?: Record<AccountGroup | "all", number> }
 export interface AccountDetail extends Account { display_name: string; created_at: string; onboarding_complete: boolean }
 export type AccountState = Pick<Account, "is_active">;
 export interface AccountUpdate extends AccountState { expected: AccountState }

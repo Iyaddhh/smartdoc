@@ -30,7 +30,7 @@ export async function validateUpload(file: File, options: { accept?: string; max
   const invalid = (error: string) => ({ valid: false, error });
   if (!file.size) return invalid(`Berkas "${file.name}" kosong (0 bytes).`);
   if (options.accept && !options.accept.split(",").map((value) => value.trim().toLowerCase()).includes(ext)) {
-    return invalid(`Format file "${ext}" tidak didukung. Format yang diterima: ${options.accept}`);
+    return invalid(`Format file "${ext}" tidak didukung. Format yang diterima: ${options.accept.split(",").join(", ")}`);
   }
   const limits = uploadLimits(options.guest);
   const categoryLimit = isImageFile(file.name) ? limits.image : ext === ".pptx" && options.allowLargePptx ? limits.pptx : [".pdf", ".docx", ".xlsx", ".pptx"].includes(ext) ? limits.doc : Infinity;

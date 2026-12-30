@@ -2,9 +2,11 @@ import { apiFetch, API_BASE } from "./client";
 import type { ApiResponse, DocumentItem } from "./types";
 import { fetchFile } from "./files";
 
-export async function fetchFirstPagePreview(file: File): Promise<ApiResponse<{ thumbnail: string; thumbnails?: string[]; total_pages?: number; filename: string }>> {
+/** All pages of a document that is not stored; long documents come back smaller. */
+export async function fetchDocumentPreview(file: File): Promise<ApiResponse<{ thumbnail: string; thumbnails?: string[]; total_pages?: number; filename: string }>> {
   const form = new FormData();
   form.append("file", file);
+  form.append("all_pages", "true");
   return apiFetch("/api/documents/first-page-preview", { method: "POST", body: form });
 }
 

@@ -6,7 +6,7 @@ import pytest
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
 from pypdf import PdfWriter
-from sqlalchemy import select
+from sqlalchemy import select, update
 from app.main import app
 from app.db.base import AsyncSessionLocal
 from app.core.config import settings
@@ -115,6 +115,28 @@ async def test_admin_operational_metadata_never_contains_document_or_error_conte
 
 
 @pytest.mark.asyncio
+async def test_admin_account_groups_and_name_search(accounts):
+    (owner, _, admin), _sent = accounts
+    name = f"Nama_{uuid.uuid4().hex[:8]}%"
+    async with AsyncSessionLocal() as db:
+        await db.execute(update(User).where(User.id == owner.id).values(display_name=name, is_active=False, email_verified=False))
+        await db.commit()
+    async with await client() as c:
+        await login(c, admin)
+        found = (await c.get("/api/admin/users", params={"search": name.lower()})).json()["data"]
+        assert [row["id"] for row in found["items"]] == [str(owner.id)] and found["items"][0]["display_name"] == name
+        assert found["counts"] == {"all": 1, "inactive": 1, "unverified": 1}
+        # Wildcards in the search are literal characters.
+        assert (await c.get("/api/admin/users", params={"search": name.replace("_", "%")})).json()["data"]["total"] == 0
+        for group in ("inactive", "unverified"):
+            data = (await c.get("/api/admin/users", params={"search": name, "group": group})).json()["data"]
+            assert data["total"] == 1 and data["items"][0]["id"] == str(owner.id)
+        empty = (await c.get("/api/admin/users", params={"search": admin.email, "group": "inactive"})).json()["data"]
+        assert empty["total"] == 0 and empty["items"] == [] and empty["counts"]["all"] == 1
+        assert (await c.get("/api/admin/users?group=other")).status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_admin_account_pagination_and_mutation_audit(accounts):
     (owner, _, admin), _sent = accounts
     async with await client() as c:
@@ -122,7 +144,8 @@ async def test_admin_account_pagination_and_mutation_audit(accounts):
         response = await c.get("/api/admin/users", params={"search": owner.email})
         data = response.json()["data"]
         assert data["total"] == 1 and len(data["items"]) == 1
-        assert set(data["items"][0]) == {"id", "email", "role", "is_active", "email_verified"}
+        assert set(data["items"][0]) == {"id", "email", "display_name", "role", "is_active", "email_verified", "created_at"}
+        assert data["counts"] == {"all": 1, "inactive": 0, "unverified": 0}
         response = await mutate(c, f"/api/admin/users/{owner.id}", account_update_body(owner, True), method="PATCH")
         assert response.status_code == 200
         assert (await mutate(c, f"/api/admin/users/{admin.id}", account_update_body(admin, False), method="PATCH")).status_code == 409

@@ -2,11 +2,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { createWatermarkPreset, deletePreset, listWatermarkPresets, type WatermarkPreset, type WatermarkPresetSettings } from "@/lib/api/presets";
 import { Trash2 } from "lucide-react";
-import { showToast } from "@/components/Toast";
+import { showSuccess, showUnfinished } from "@/components/Result";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import Modal from "@/components/ui/Modal";
 import { ErrorText } from "@/components/ui/Notice";
-import { isCompletedResponse, mutationFailure } from "@/lib/success-feedback";
+import { isCompletedResponse } from "@/lib/success-feedback";
 
 const ANGLES = [45, 0, -45] as const;
 
@@ -41,7 +41,7 @@ export default function WatermarkPresets({ current, onApply, disabled }: {
 
   async function guard(action: () => Promise<void>) {
     if (inFlight.current) return;
-    inFlight.current = true; setBusy(true); setError("");
+    inFlight.current = true; setBusy(true);
     try { await action(); } finally { inFlight.current = false; setBusy(false); }
   }
 
@@ -54,8 +54,8 @@ export default function WatermarkPresets({ current, onApply, disabled }: {
     if (!canSave) return;
     await guard(async () => {
       const response = await createWatermarkPreset(name.trim(), { text, opacity: Math.round(current.opacity * 100) / 100, angle: current.angle as 45 | 0 | -45, color_hex: current.colorHex });
-      if (isCompletedResponse(response) && response.data) { setName(""); setDialog(null); setSelected(response.data.id); showToast("success", `Preset "${response.data.name}" disimpan.`); await load(); }
-      else setError(mutationFailure(response));
+      if (isCompletedResponse(response) && response.data) { setName(""); setDialog(null); setSelected(response.data.id); showSuccess(`Preset "${response.data.name}" bisa dipilih kapan saja.`, "Preset disimpan"); await load(); }
+      else showUnfinished(response, "Preset belum disimpan");
     });
   }
 
@@ -63,13 +63,13 @@ export default function WatermarkPresets({ current, onApply, disabled }: {
     if (!preset) return;
     await guard(async () => {
       const response = await deletePreset(preset.id);
-      if (isCompletedResponse(response)) { setSelected(""); setDialog(null); showToast("success", "Preset dihapus."); await load(); }
-      else setError(mutationFailure(response));
+      if (isCompletedResponse(response)) { setSelected(""); setDialog(null); showSuccess("Preset ini tidak ada lagi di daftar.", "Preset dihapus"); await load(); }
+      else showUnfinished(response, "Preset belum dihapus");
     });
   }
 
   const locked = disabled || busy;
-  function open(next: "save" | "remove") { setError(""); setDialog(next); }
+  function open(next: "save" | "remove") { setDialog(next); }
   return <section className="stack stack--sm" aria-label="Preset watermark">
     <div className="preset-row">
       <label className="field">Preset<select className="input" value={selected} disabled={locked || !presets} onChange={(event) => {
@@ -83,17 +83,16 @@ export default function WatermarkPresets({ current, onApply, disabled }: {
       {preset && <button type="button" className="icon-btn icon-btn--light icon-btn--danger" disabled={locked} aria-label={`Hapus preset ${preset.name}`} onClick={() => open("remove")}><Trash2 size={19} aria-hidden="true" /></button>}
     </div>
     <button type="button" className="link" disabled={locked || !text} onClick={() => open("save")}>Simpan pengaturan ini sebagai preset</button>
-    {!dialog && <ErrorText>{error}</ErrorText>}
+    <ErrorText>{error}</ErrorText>
     <Modal open={dialog === "save"} onClose={busy ? undefined : () => setDialog(null)} aria-labelledby="preset-title">
       <form className="dialog" onSubmit={(event) => { event.stopPropagation(); void save(event); }} aria-busy={busy}>
         <h2 id="preset-title">Simpan preset</h2>
         <p className="muted">Teks, warna, kepekatan, dan arah disimpan. Sandi PDF tidak ikut.</p>
         <label className="field">Nama preset<input className="input" data-modal-autofocus maxLength={50} required value={name} disabled={busy} onChange={(event) => setName(event.target.value)} /><small>Paling banyak 10 preset.</small></label>
-        <ErrorText>{error}</ErrorText>
         <div className="dialog__actions"><button type="button" className="btn btn--soft" disabled={busy} onClick={() => setDialog(null)}>Batal</button><button type="submit" className="btn" disabled={busy || !canSave}>{busy ? "Menyimpan…" : "Simpan preset"}</button></div>
       </form>
     </Modal>
-    <ConfirmDialog open={dialog === "remove"} title={`Hapus preset "${preset?.name ?? ""}"?`} confirmLabel="Hapus preset" busyLabel="Menghapus…" danger busy={busy} error={error} onConfirm={() => void remove()} onClose={() => setDialog(null)}>
+    <ConfirmDialog open={dialog === "remove"} title={`Hapus preset "${preset?.name ?? ""}"?`} confirmLabel="Hapus preset" busyLabel="Menghapus…" danger busy={busy} onConfirm={() => void remove()} onClose={() => setDialog(null)}>
       <p>Dokumen yang sudah diproses tidak terpengaruh.</p>
     </ConfirmDialog>
   </section>;

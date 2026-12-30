@@ -10,8 +10,6 @@ import { isDownloadReady } from "@/lib/success-feedback";
 import { showToast } from "@/components/Toast";
 
 interface Options {
-  /** The result panel already announces completion; pass a message only where nothing else does. */
-  successMessage?: string;
   onDone?: (job: JobStatus) => void | Promise<void>;
 }
 
@@ -24,10 +22,7 @@ export function useToolProcess(options: Options = {}) {
   const submission = useProcessSubmission();
   const upload = useUpload();
   const polling = useJobPolling(jobId, {
-    onDone(job) {
-      if (options.successMessage) showToast("success", options.successMessage, "Selesai");
-      void options.onDone?.(job);
-    },
+    onDone(job) { void options.onDone?.(job); },
   });
   const activeJob = Boolean(jobId && (polling.job?.id !== jobId || !["done", "failed"].includes(polling.job.status)));
   const doneJob = isDownloadReady(polling.job) && polling.job?.id === jobId ? polling.job : null;

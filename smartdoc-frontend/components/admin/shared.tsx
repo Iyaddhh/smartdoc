@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
+import PageBody from "@/components/ui/PageBody";
 import PageHeading from "@/components/ui/PageHeading";
 import StatePanel from "@/components/ui/StatePanel";
 import { RowsSkeleton } from "@/components/history/HistoryParts";
@@ -30,13 +31,13 @@ export function useAdminResource<T>(loader: () => Promise<ApiResponse<T>>) {
 }
 
 /** Heading, refresh and the loading/failed states that every administration page shares. */
-export function AdminPage({ title, description, actions, resource, children }: {
-  title: string; description?: string; actions?: ReactNode; resource: { data: unknown; error: string; loading: boolean; refresh: () => void }; children: ReactNode;
+export function AdminPage({ title, description, actions, resource, bare = false, children }: {
+  title: string; description?: string; actions?: ReactNode; resource: { data: unknown; error: string; loading: boolean; refresh: () => void }; bare?: boolean; children: ReactNode;
 }) {
   const { data, error, loading, refresh } = resource;
   return <>
     <PageHeading title={title} description={description} actions={<>{actions}<button type="button" className="icon-btn" aria-label="Perbarui data" title="Perbarui" disabled={loading} onClick={refresh}><RefreshCw size={19} aria-hidden="true" /></button></>} />
-    {error ? <StatePanel kind="failed" title="Data belum bisa dimuat" role="alert" actions={<button type="button" className="btn" disabled={loading} onClick={refresh}>Muat ulang</button>}><p>{error}</p></StatePanel>
-      : !data ? <RowsSkeleton rows={5} /> : <div aria-busy={loading}>{children}</div>}
+    <PageBody bare={bare && !error && Boolean(data)}>{error ? <StatePanel kind="failed" title="Data belum bisa dimuat" role="alert" actions={<button type="button" className="btn" disabled={loading} onClick={refresh}>Muat ulang</button>}><p>{error}</p></StatePanel>
+      : !data ? <RowsSkeleton rows={5} /> : <div aria-busy={loading}>{children}</div>}</PageBody>
   </>;
 }

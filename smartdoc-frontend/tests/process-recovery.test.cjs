@@ -77,7 +77,7 @@ function controllerHarness() {
     if (name.includes("upload-request")) return {UPLOAD_CANCELLED: "UPLOAD_CANCELLED"};
     return {showToast: (...args) => toasts.push(args)};
   }});
-  return {poll, toasts, render: () => state.render(() => controller.useToolProcess({successMessage: "Selesai"})), done: job => callbacks.onDone(job)};
+  return {poll, toasts, render: () => state.render(() => controller.useToolProcess()), done: job => callbacks.onDone(job)};
 }
 
 test("shared controller guards synchronous double submit, active reset and stale result", async () => {
@@ -96,7 +96,7 @@ test("shared controller guards synchronous double submit, active reset and stale
   current = runner.render(); assert.equal(current.doneJob, null); assert.equal(current.activeJob, true);
   runner.poll.job = snapshot("done"); runner.done(runner.poll.job);
   current = runner.render(); assert.equal(current.doneJob.document_id, documentId);
-  assert.equal(runner.toasts.length, 1); assert.equal(current.reset(), true);
+  assert.equal(runner.toasts.length, 0); assert.equal(current.reset(), true);
   current = runner.render(); assert.equal(current.jobId, null); assert.equal(current.doneJob, null);
 });
 

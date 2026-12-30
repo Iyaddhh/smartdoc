@@ -11,6 +11,11 @@ export function dateTime(value: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString("id-ID", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+export function dateOnly(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "-" : date.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+}
+
 /** Rounded time left before a stored result expires, or null when it already has. */
 export function timeLeft(value: string, now = Date.now()): { text: string; soon: boolean } | null {
   const minutes = Math.floor((new Date(value).getTime() - now) / 60_000);

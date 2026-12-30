@@ -1,4 +1,5 @@
 """Regressions for incomplete output, changed content and image format loss."""
+import base64
 import io
 import os
 import sys
@@ -235,6 +236,27 @@ async def test_pdf_previews_render_without_poppler(auth_client, tmp_path, monkey
     assert len(data["thumbnails"]) == expected
     assert all(value.startswith("data:image/") and len(value) > 50 for value in data["thumbnails"])
     assert list((tmp_path / "temp").iterdir()) == []
+
+
+@pytest.mark.asyncio
+async def test_all_pages_preview_returns_every_page_at_readable_size(auth_client, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "STORAGE_PATH", str(tmp_path))
+    content = pdf(tmp_path / "fixture.pdf", pages=3)
+    response = await auth_client.post("/api/documents/first-page-preview", data={"all_pages": "true"},
+                                      files={"file": ("source.pdf", content, "application/pdf")})
+    assert response.status_code == 200, response.text
+    data = response.json()["data"]
+    assert data["total_pages"] == len(data["thumbnails"]) == 3
+    expected = float(PdfReader(io.BytesIO(content)).pages[0].mediabox.width) * 110 / 72
+    with Image.open(io.BytesIO(base64.b64decode(data["thumbnail"].split(",", 1)[1]))) as image:
+        assert image.format == "JPEG" and abs(image.width - expected) <= 2
+    assert list((tmp_path / "temp").iterdir()) == []
+
+
+@pytest.mark.parametrize("pages,dpi", [(1, 110), (10, 110), (11, 80), (25, 80), (26, 60), (50, 60)])
+def test_long_documents_use_smaller_previews(pages, dpi):
+    from app.services.pdf_rendering import preview_dpi
+    assert preview_dpi(pages) == dpi
 
 
 @pytest.mark.asyncio

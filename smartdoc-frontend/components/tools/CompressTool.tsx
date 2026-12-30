@@ -3,15 +3,12 @@
 import { useState } from "react";
 import Segmented from "@/components/ui/Segmented";
 import { compressFile } from "@/lib/api/compressor";
-import { fileExtension } from "@/components/ui/FileSheet";
-import { usePreview } from "@/hooks/usePreview";
 import { useSourceResult } from "@/hooks/useSourceResult";
 import { useToolRun } from "@/hooks/useToolRun";
 import BatchCompress from "./BatchCompress";
 import Dropzone from "./Dropzone";
-import PageImage from "./PageImage";
-import PreviewStage from "./PreviewStage";
 import SourceCard, { ChosenFile } from "./SourceCard";
+import SourceStage from "./SourceStage";
 import { EmptyTool, WorkForm } from "./ToolLayout";
 import ToolScreen from "./ToolScreen";
 
@@ -27,7 +24,6 @@ export default function CompressTool({ guest, initialSourceId = null }: { guest:
   const [source, retrySource] = useSourceResult(sourceId);
   const stored = source.status === "ready" && sourceId ? source.document : null;
   const storedName = stored?.custom_name || stored?.output_file || "";
-  const preview = usePreview("compressor", guest, file ?? (stored && fileExtension(storedName) === "pdf" ? sourceId : null));
   const name = file?.name ?? storedName;
 
   function clear() { if (run.reset()) { setFile(null); setSourceId(null); } }
@@ -41,10 +37,10 @@ export default function CompressTool({ guest, initialSourceId = null }: { guest:
   return <ToolScreen tool="compressor" run={run} fileName={name} processingTitle="Memperkecil berkas" againLabel="Kompres berkas lain" onAgain={clear} onRetry={() => void start()}>
     {switcher && (mode === "batch" || !file) && <div className="tool-switch">{switcher}</div>}
     {mode === "batch" && !guest && !sourceId ? <BatchCompress onBusyChange={setBatchBusy} />
-      : !file && !sourceId ? <EmptyTool guest={guest}><Dropzone title="Pilih berkas" accept={COMPRESS_ACCEPT} guest={guest} allowLargePptx onFiles={([next]) => { run.reset(); setFile(next); }} /></EmptyTool>
-        : <WorkForm label="Kompresi" guest={guest} locked={run.locked} disabled={!file && !stored} error={run.error} submitLabel="Kompres berkas" onSubmit={() => void start()}
-          stage={<PreviewStage preview={preview} name={name || "pdf"}><div className="stage__single"><PageImage src={preview.data?.thumbnails[0]} label="Halaman 1" /></div></PreviewStage>}>
-          {file ? <ChosenFile name={file.name} size={file.size} pages={preview.data?.total} onChange={clear} /> : <SourceCard state={source} onRetry={retrySource} onClear={clear} disabled={run.locked} />}
+      : !file && !sourceId ? <EmptyTool tool="compressor" guest={guest}><Dropzone title="Pilih berkas" accept={COMPRESS_ACCEPT} guest={guest} allowLargePptx onFiles={([next]) => { run.reset(); setFile(next); }} /></EmptyTool>
+        : <WorkForm label="Kompresi" guest={guest} locked={run.locked} disabled={!file && !stored} submitLabel="Kompres berkas" onSubmit={() => void start()}
+          stage={<SourceStage name={name || "Dokumen"} size={file?.size ?? stored?.output_size} />}>
+          {file ? <ChosenFile name={file.name} size={file.size} onChange={clear} /> : <SourceCard state={source} onRetry={retrySource} onClear={clear} disabled={run.locked} />}
           <p className="muted">Tingkat kompresi dipilih otomatis sesuai jenis berkas. Kalau hasilnya tidak lebih kecil, berkas asli yang dipakai.</p>
         </WorkForm>}
   </ToolScreen>;

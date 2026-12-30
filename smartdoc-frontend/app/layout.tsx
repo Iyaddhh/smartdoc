@@ -6,6 +6,7 @@ import "./components.css";
 import "./layouts.css";
 import "./pages.css";
 import { AuthProvider } from "@/lib/AuthContext";
+import ResultHost from "@/components/Result";
 import ToastContainer from "@/components/Toast";
 
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakarta", display: "swap" });
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <AuthProvider>
         {children}
         <ToastContainer />
+        <ResultHost />
       </AuthProvider>
     </body>
   </html>;

@@ -1,9 +1,11 @@
 "use client";
 import { useRef, useState } from "react";
 import { CheckCircle2, CircleAlert, Clock3, Download, X } from "lucide-react";
+import { showFailure } from "@/components/Result";
 import FileSheet from "@/components/ui/FileSheet";
 import { ErrorText } from "@/components/ui/Notice";
 import Progress from "@/components/ui/Progress";
+import ResultDialog from "@/components/ui/ResultDialog";
 import { compressFile } from "@/lib/api/compressor";
 import { getJobStatus } from "@/lib/api/jobs";
 import { batchDownloadDocuments } from "@/lib/api/documents";
@@ -11,6 +13,7 @@ import { formatBytes } from "@/lib/format";
 import { MAX_BATCH_FILES, batchSummary, pollDelay, type BatchItem } from "@/lib/batch-compress";
 import { processingProgress } from "@/lib/processing-progress";
 import Dropzone from "./Dropzone";
+import { EmptyTool } from "./ToolLayout";
 
 const ACCEPT = ".pdf,.docx,.xlsx,.pptx,.jpg,.jpeg,.png";
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -21,6 +24,7 @@ export default function BatchCompress({ onBusyChange }: { onBusyChange: (busy: b
   const [error, setError] = useState("");
   const [running, setRunning] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [finished, setFinished] = useState(false);
   const runningRef = useRef(false);
   const update = (id: string, patch: Partial<BatchItem>) => setItems((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
 
@@ -68,19 +72,20 @@ export default function BatchCompress({ onBusyChange }: { onBusyChange: (busy: b
     try {
       for (const item of items.filter((entry) => entry.status === "waiting")) await processItem(item);
     } finally { runningRef.current = false; setRunning(false); onBusyChange(false); }
+    setFinished(true);
   }
 
   async function downloadAll() {
     const ids = items.filter((item) => item.status === "done" && item.documentId).map((item) => item.documentId!);
     if (!ids.length || downloading) return;
-    setDownloading(true); setError("");
+    setDownloading(true);
     try {
       const blob = await batchDownloadDocuments(ids);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url; link.download = "smartdoc_kompresi.zip"; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch { setError("Unduhan ZIP belum dapat dimulai. Coba lagi atau unduh dari Riwayat."); }
+    } catch { showFailure("Coba lagi, atau unduh satu per satu dari Riwayat.", "ZIP belum bisa diunduh"); }
     finally { setDownloading(false); }
   }
 
@@ -94,7 +99,7 @@ export default function BatchCompress({ onBusyChange }: { onBusyChange: (busy: b
     if (item.status === "waiting") return "Menunggu giliran";
     return item.progress == null ? "Diproses" : `Diproses, ${item.progress}%`;
   }
-  if (!items.length) return <div className="stack"><Dropzone title={`Pilih sampai ${MAX_BATCH_FILES} berkas`} accept={ACCEPT} guest={false} allowLargePptx multiple onFiles={add} /><ErrorText>{error}</ErrorText></div>;
+  if (!items.length) return <EmptyTool tool="compressor" guest={false} error={error}><Dropzone title={`Pilih sampai ${MAX_BATCH_FILES} berkas`} accept={ACCEPT} guest={false} allowLargePptx multiple onFiles={add} /></EmptyTool>;
   return <div className="workbench" aria-busy={running}>
     <section className="panel" aria-label="Antrean berkas">
       <h2>{items.length} dari {MAX_BATCH_FILES} berkas</h2>
@@ -117,5 +122,9 @@ export default function BatchCompress({ onBusyChange }: { onBusyChange: (busy: b
       </div>
       <button type="button" className="btn btn--soft btn--block" disabled={running} onClick={clear}>Kosongkan daftar</button>
     </div>
+    <ResultDialog open={finished} kind={summary.done ? "done" : "failed"} title={summary.done ? `${summary.done} berkas selesai` : "Berkas belum bisa dikompres"} onClose={() => setFinished(false)} actions={<>
+      <button type="button" className={`btn${summary.done ? " btn--soft" : ""}`} data-modal-autofocus={summary.done ? undefined : true} onClick={() => setFinished(false)}>Lihat daftar</button>
+      {summary.done > 0 && <button type="button" className="btn" data-modal-autofocus disabled={downloading} onClick={() => { setFinished(false); void downloadAll(); }}>Unduh ZIP</button>}
+    </>}><p>{summary.failed ? `${summary.failed} berkas gagal. Alasannya ada di daftar.` : "Semua hasilnya juga masuk ke riwayat Anda."}</p></ResultDialog>
   </div>;
 }

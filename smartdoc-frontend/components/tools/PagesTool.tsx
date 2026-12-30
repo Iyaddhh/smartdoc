@@ -62,8 +62,8 @@ export default function PagesTool({ tool, guest, initialSourceId = null }: { too
   </PreviewStage>;
 
   return <ToolScreen tool={tool} run={run} fileName={name} processingTitle={arranging ? "Menyusun halaman" : "Memberi nomor halaman"} againLabel={arranging ? "Atur PDF lain" : "Beri nomor PDF lain"} onAgain={clear} onRetry={() => void start()}>
-    {!input ? <EmptyTool guest={guest}><Dropzone title="Pilih berkas PDF" accept=".pdf" guest={guest} onFiles={([next]) => { run.reset(); setFile(next); }} /></EmptyTool>
-      : <WorkForm label={arranging ? "Atur halaman" : "Nomor halaman"} guest={guest} locked={run.locked} disabled={!total || (sourceId !== null && !file && !stored) || (!arranging && !firstValid)} error={run.error} submitLabel={arranging ? "Simpan susunan baru" : total ? `Beri nomor ${total} halaman` : "Beri nomor"} onSubmit={() => void start()} stage={stage}>
+    {!input ? <EmptyTool tool={tool} guest={guest}><Dropzone title="Pilih berkas PDF" accept=".pdf" guest={guest} onFiles={([next]) => { run.reset(); setFile(next); }} /></EmptyTool>
+      : <WorkForm label={arranging ? "Atur halaman" : "Nomor halaman"} guest={guest} locked={run.locked} disabled={!total || (sourceId !== null && !file && !stored) || (!arranging && !firstValid)} submitLabel={arranging ? "Simpan susunan baru" : total ? `Beri nomor ${total} halaman` : "Beri nomor"} onSubmit={() => void start()} stage={stage}>
         {file ? <ChosenFile name={file.name} size={file.size} pages={total} onChange={clear} /> : <SourceCard state={source} onRetry={() => { retrySource(); preview.retry(); }} onClear={clear} disabled={run.locked} />}
         {arranging ? <>
           <p role="status">{moved || turned ? <><strong>{[moved && `${moved} halaman berpindah`, turned && `${turned} diputar`].filter(Boolean).join(", ")}.</strong> </> : null}<span className="muted">Tarik halaman untuk memindahkannya. Semua halaman tetap ada.</span></p>

@@ -1,14 +1,23 @@
 import type { FormEvent, ReactNode } from "react";
 import { ShieldCheck } from "lucide-react";
 import { ErrorText } from "@/components/ui/Notice";
+import { toolGuides } from "@/lib/tool-guides";
+import type { ToolId } from "@/lib/tools";
 
-/** First step of a tool: only the drop area is shown until a file is chosen. */
-export function EmptyTool({ guest, children, error }: { guest: boolean; children: ReactNode; error?: string | null }) {
-  return <div className="stack">{children}<ErrorText>{error}</ErrorText><PrivacyLine guest={guest} center /></div>;
+/** First step of a tool: the drop area, with the steps that follow beside it. */
+export function EmptyTool({ tool, guest, children, error }: { tool: ToolId; guest: boolean; children: ReactNode; error?: string | null }) {
+  return <div className="empty-tool">
+    <div className="stack">{children}<ErrorText>{error}</ErrorText></div>
+    <aside className="panel stack" aria-label="Cara pakai">
+      <h2>Cara pakai</h2>
+      <ol className="steps">{toolGuides[tool].steps.map((step) => <li key={step}>{step}</li>)}</ol>
+      <PrivacyLine guest={guest} />
+    </aside>
+  </div>;
 }
 
-function PrivacyLine({ guest, center = false }: { guest: boolean; center?: boolean }) {
-  return <p className={`privacy hint${center ? " privacy--center" : ""}`}><ShieldCheck size={17} aria-hidden="true" />{guest ? "Salinan di server dihapus setelah hasil dikirim." : "Hanya Anda yang bisa membuka hasilnya."}</p>;
+function PrivacyLine({ guest }: { guest: boolean }) {
+  return <p className="privacy hint"><ShieldCheck size={17} aria-hidden="true" />{guest ? "Salinan di server dihapus setelah hasil dikirim." : "Hanya Anda yang bisa membuka hasilnya."}</p>;
 }
 
 export function WorkForm({ label, stage, children, submitLabel, disabled, locked, error, guest, onSubmit }: {

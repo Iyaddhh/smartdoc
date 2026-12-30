@@ -2,6 +2,7 @@
 
 import { useState, type ComponentProps } from "react";
 import { fetchFile } from "@/lib/api/files";
+import { showFailure } from "@/components/Result";
 import { showToast } from "./Toast";
 
 export default function DownloadLink({ href, onClick, children, ...props }: ComponentProps<"a">) {
@@ -23,7 +24,7 @@ export default function DownloadLink({ href, onClick, children, ...props }: Comp
       showToast("info", "Unduhan dimulai. Periksa daftar unduhan browser Anda.");
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
-      showToast("error", error instanceof Error ? error.message : "Gagal mengunduh berkas.");
+      showFailure(error instanceof Error ? error.message : "Gagal mengunduh berkas.", "Berkas belum bisa diunduh");
     } finally {
       setBusy(false);
     }

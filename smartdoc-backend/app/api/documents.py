@@ -31,7 +31,7 @@ from app.core.response import ok_response, fail_response
 from app.core.logger import logger
 from app.core.validators import validate_and_read_upload, validate_image_dimensions, validate_pdf_pages
 from app.services.converter import async_convert_office_to_pdf
-from app.services.pdf_rendering import preview_pdf_page
+from app.services.pdf_rendering import preview_pdf_page, render_preview_pages
 from app.core.workers import run_engine
 from app.core.security import get_current_user
 from app.models.user import User
@@ -80,10 +80,11 @@ async def list_documents(
 
 @router.post("/first-page-preview", dependencies=[Depends(preview_capacity)])
 @limiter.shared_limit(settings.PREVIEW_RATE_LIMIT, scope="document-preview", override_defaults=False)
-async def generate_first_page_preview(request: Request, inputs: list[UploadFile] = Depends(tool_inputs), page: int = Form(1, ge=1)):
+async def generate_first_page_preview(request: Request, inputs: list[UploadFile] = Depends(tool_inputs), page: int = Form(1, ge=1),
+                                      all_pages: bool = Form(False)):
     """
-    Menghasilkan thumbnail base64 untuk seluruh halaman dokumen (multi-page preview)
-    beserta thumbnail halaman pertama (Hal 1) untuk dokumen apa pun (PDF, DOCX, XLSX, PPTX, Gambar).
+    Menghasilkan pratinjau base64 satu halaman (`page`) atau seluruh halaman (`all_pages`)
+    untuk PDF, DOCX, XLSX, PPTX, dan gambar.
     """
     file = single_tool_input(inputs)
     ext = Path(file.filename).suffix.lower()
@@ -134,9 +135,8 @@ async def generate_first_page_preview(request: Request, inputs: list[UploadFile]
         if page > total_pages:
             raise HTTPException(422, "Nomor halaman melebihi jumlah halaman dokumen.")
 
-        # Render HANYA halaman pertama untuk thumbnail awal (performa optimal)
-        # Gunakan DPI 120 PNG — cukup tajam untuk preview, jauh lebih ringan dari DPI 160
-        preview = await run_engine(preview_pdf_page, working_pdf, page)
+        preview = await (run_engine(render_preview_pages, working_pdf) if all_pages
+                         else run_engine(preview_pdf_page, working_pdf, page))
 
         return ok_response(
             data={
@@ -145,7 +145,7 @@ async def generate_first_page_preview(request: Request, inputs: list[UploadFile]
                 "total_pages": total_pages,
                 "filename": file.filename,
             },
-            message=f"Pratinjau halaman pertama berhasil dimuat (total {total_pages} halaman)"
+            message=f"Pratinjau berhasil dimuat (total {total_pages} halaman)"
         )
     except HTTPException:
         raise

@@ -4,11 +4,11 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
 import { LogoMark } from "@/components/ui/Logo";
-import Sidebar from "@/components/layout/Sidebar";
+import WorkspaceNav from "@/components/layout/WorkspaceNav";
 import { getHomePath, getLoginPath } from "@/lib/auth-token";
 import ErrorScreen from "@/components/errors/ErrorScreen";
 
-/** Protects the user route group and renders the application shell. */
+/** Protects the account and administration routes and renders the application shell. */
 export default function AuthGate({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated, isLoading, authError, authErrorStatus, isLoggingOut, retryAuth } = useAuth();
   const router = useRouter();
@@ -41,7 +41,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   return <div className="workspace">
-    <Sidebar />
+    <WorkspaceNav admin={adminArea} />
     <main className="workspace-main"><div>{children}</div></main>
   </div>;
 }

@@ -111,7 +111,7 @@ async def test_public_preview_render_failure_is_cleaned(public_client, monkeypat
     def broken_render(*args):
         raise ValueError("Cannot render")
 
-    monkeypatch.setattr(guest, "render_pdf_page", broken_render)
+    monkeypatch.setattr("app.services.pdf_rendering.render_pdf_page", broken_render)
     monkeypatch.setattr(guest, "run_engine", guest.run_sync)
     response = await client.post("/api/guest/preview", files={"file": ("source.pdf", pdf_bytes(), "application/pdf")})
     assert response.status_code == 422

@@ -3,7 +3,7 @@ import { useId, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Modal from "@/components/ui/Modal";
-import { ErrorText } from "@/components/ui/Notice";
+import { showSuccess, showUnfinished } from "@/components/Result";
 import Segmented from "@/components/ui/Segmented";
 import { createSupport, supportHref, type SupportKind, type TicketInput } from "@/lib/api/support";
 import { notifySupportChanged } from "@/hooks/useSupportData";
@@ -17,16 +17,16 @@ export default function CreateTicket() {
   const [title,setTitle]=useState(""),[body,setBody]=useState("");
   const [kind,setKind]=useState<SupportKind>("issue");
   const [attempt,setAttempt]=useState<TicketInput|null>(null);
-  const [busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [busy,setBusy]=useState(false);
   const guard=useRef(false);
   async function submit(event:React.FormEvent) {
     event.preventDefault();if(guard.current)return;
-    guard.current=true;setBusy(true);setError("");
+    guard.current=true;setBusy(true);
     const payload=attempt||{title:title.trim(),body:body.trim(),kind,nonce:crypto.randomUUID()};setAttempt(payload);
     try {
       const result=await createSupport(payload);
-      if(result.success&&result.data){setOpen(false);setTitle("");setBody("");setKind("issue");setAttempt(null);setError("");notifySupportChanged();router.push(`${supportHref(false)}/${result.data.id}`);}
-      else {setError(result.outcomeUnknown?"Hasil pengiriman belum pasti. Coba kirim lagi dengan isi yang sama, atau tutup dialog untuk memeriksa daftar tiket.":result.message);if(!result.outcomeUnknown)setAttempt(null);}
+      if(result.success&&result.data){setOpen(false);setTitle("");setBody("");setKind("issue");setAttempt(null);notifySupportChanged();showSuccess("Tim SmartDoc akan membalas di halaman tiket ini.","Tiket terkirim");router.push(`${supportHref(false)}/${result.data.id}`);}
+      else {showUnfinished(result,"Tiket belum terkirim","Hasil pengiriman belum pasti. Coba kirim lagi dengan isi yang sama, atau tutup dialog untuk memeriksa daftar tiket.");if(!result.outcomeUnknown)setAttempt(null);}
     } finally {guard.current=false;setBusy(false);}
   }
   return <>
@@ -40,7 +40,6 @@ export default function CreateTicket() {
           <div className="field"><span>Jenis</span><Segmented label="Jenis tiket" value={kind} options={kinds} onChange={setKind} disabled={busy || !!attempt} /></div>
           <label className="field">Penjelasan<textarea className="input" name="body" rows={5} required maxLength={5000} value={body} onChange={event => setBody(event.target.value)} /><small>{body.length} dari 5.000 karakter. Jangan kirim password atau dokumen pribadi.</small></label>
         </fieldset>
-        <ErrorText>{error}</ErrorText>
         <div className="dialog__actions"><button type="button" className="btn btn--soft" disabled={busy} onClick={() => setOpen(false)}>Tutup</button><button className="btn" type="submit" disabled={busy} aria-busy={busy}>{busy ? "Mengirim…" : attempt ? "Kirim ulang" : "Kirim tiket"}</button></div>
       </form>
     </Modal>

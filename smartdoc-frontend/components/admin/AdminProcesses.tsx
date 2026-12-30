@@ -10,10 +10,13 @@ import { AdminPage, useAdminResource } from "./shared";
 const statuses: Record<string, [string, string]> = { pending: ["Menunggu", ""], processing: ["Diproses", " badge--blue"], done: ["Selesai", " badge--green"], failed: ["Gagal", " badge--red"] };
 const duration = (seconds: number | null) => seconds === null ? "-" : seconds < 60 ? `${Math.round(seconds)} dtk` : `${Math.floor(seconds / 60)} mnt ${Math.round(seconds % 60)} dtk`;
 
-export default function AdminProcesses() {
+type Period = "24h" | "7d" | "all";
+
+/** The dashboard links here with a status and period; unknown values fall back to the running processes. */
+export default function AdminProcesses({ initialStatus, initialPeriod }: { initialStatus?: string; initialPeriod?: string }) {
   const [feature, setFeature] = useState("");
-  const [status, setStatus] = useState("active");
-  const [period, setPeriod] = useState<"24h" | "7d" | "all">("24h");
+  const [status, setStatus] = useState(initialStatus && initialStatus in statuses ? initialStatus : "active");
+  const [period, setPeriod] = useState<Period>(initialPeriod === "7d" || initialPeriod === "all" ? initialPeriod : "24h");
   const [page, setPage] = useState(1);
   const activeOnly = ["active", "pending", "processing"].includes(status);
   const loader = useCallback(() => listAdminProcesses(feature, status, page, period), [feature, status, page, period]);

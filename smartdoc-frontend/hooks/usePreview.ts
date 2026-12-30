@@ -1,11 +1,11 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { fetchFirstPagePreview } from "@/lib/api/documents";
+import { fetchDocumentPreview } from "@/lib/api/documents";
 import { getMergerDocInfo } from "@/lib/api/merger";
 import { getPdfPageInfo } from "@/lib/api/pdf-pages";
 import { getSplitDocumentInfo } from "@/lib/api/splitter";
 import type { ApiResponse } from "@/lib/api/types";
-import { getExtension, isImageFile } from "@/lib/file-validation";
+import { isImageFile } from "@/lib/file-validation";
 import { previewGuestFile } from "@/lib/guest-api";
 import type { ToolId } from "@/lib/tools";
 
@@ -20,17 +20,15 @@ function load(tool: ToolId, guest: boolean, source: Source): Promise<ApiResponse
   if (tool === "splitter") return getSplitDocumentInfo(source);
   if (tool === "merger") return getMergerDocInfo(source);
   if (tool === "organizer" || tool === "page_numbers") return getPdfPageInfo(tool, source);
-  return fetchFirstPagePreview(source);
+  return fetchDocumentPreview(source);
 }
 
 /** Page images for the chosen document. Responses for an earlier choice are ignored. */
 export function usePreview(tool: ToolId, guest: boolean, source: Source | null): PreviewState {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{ source: Source; attempt: number; data: PagePreview | null; error: string } | null>(null);
-  // Rendering a large presentation only for a thumbnail is unnecessary and may exceed page limits.
-  const skip = source instanceof File && tool === "compressor" && getExtension(source.name) === ".pptx";
   useEffect(() => {
-    if (!source || skip) return;
+    if (!source) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let objectUrl: string | undefined;
@@ -52,8 +50,8 @@ export function usePreview(tool: ToolId, guest: boolean, source: Source | null):
       run(4);
     }
     return () => { active = false; if (timer) clearTimeout(timer); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [source, tool, guest, attempt, skip]);
+  }, [source, tool, guest, attempt]);
   const current = state && state.source === source && state.attempt === attempt ? state : null;
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
-  return { data: current?.data ?? null, loading: Boolean(source) && !skip && !current, error: current?.error ?? "", retry };
+  return { data: current?.data ?? null, loading: Boolean(source) && !current, error: current?.error ?? "", retry };
 }

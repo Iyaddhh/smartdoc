@@ -16,6 +16,7 @@ export default function Viewer({ open, onClose, name, images, start = 0, actions
 function ViewerContent({ onClose, name, images, start, actions }: { onClose: () => void; name: string; images: string[]; start: number; actions?: ReactNode }) {
   const [index, setIndex] = useState(Math.min(start, images.length - 1));
   const [zoom, setZoom] = useState(100);
+  const [wide, setWide] = useState(false);
   const go = (step: number) => setIndex((value) => Math.max(0, Math.min(images.length - 1, value + step)));
   return <div className="viewer" onKeyDown={(event) => { if (event.key === "ArrowLeft") go(-1); if (event.key === "ArrowRight") go(1); }}>
     <div className="viewer__bar">
@@ -33,7 +34,8 @@ function ViewerContent({ onClose, name, images, start, actions }: { onClose: () 
     </div>
     <div className="viewer__stage">
       {/* eslint-disable-next-line @next/next/no-img-element -- data and blob URLs */}
-      <img src={images[index]} alt={`Halaman ${index + 1}`} style={{ width: `min(${zoom}%, ${zoom * 7.2}px)` }} />
+      <img src={images[index]} alt={`Halaman ${index + 1}`} onLoad={(event) => setWide(event.currentTarget.naturalWidth > event.currentTarget.naturalHeight)}
+        style={{ width: `min(${zoom}%, ${zoom * (wide ? 14 : 8.6)}px)` }} />
     </div>
   </div>;
 }

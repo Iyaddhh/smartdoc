@@ -7,6 +7,7 @@ import { CheckCircle2, Download, Maximize2 } from "lucide-react";
 import DownloadLink from "@/components/DownloadLink";
 import AccountInvite from "@/components/home/AccountInvite";
 import FileSheet from "@/components/ui/FileSheet";
+import ResultDialog from "@/components/ui/ResultDialog";
 import ToolArt from "@/components/ui/ToolArt";
 import { getDownloadUrl, getPreviewUrl } from "@/lib/api/documents";
 import { fetchFile } from "@/lib/api/files";
@@ -53,6 +54,7 @@ function unavailableText(result: ToolResult, error: string) {
 export default function ResultView({ tool, result, againLabel, onAgain }: { tool: ToolId; result: ToolResult; againLabel: string; onAgain: () => void }) {
   const pathname = usePathname();
   const { images, total, loading, error, retry } = useResultImages(tool, result);
+  const [announced, setAnnounced] = useState(false);
   const [viewer, setViewer] = useState<number | null>(null);
   const chain = result.documentId ? chainTargetsFor(`hasil.${result.format}`, pathname) : [];
   const smaller = result.inputSize > result.size;
@@ -84,6 +86,9 @@ export default function ResultView({ tool, result, againLabel, onAgain }: { tool
       <button type="button" className="btn btn--soft btn--block" onClick={onAgain}>{againLabel}</button>
     </div>
     {!result.documentId && <div className="workbench__wide"><AccountInvite /></div>}
+    <ResultDialog open={!announced} kind="done" title="Berhasil diproses" onClose={() => setAnnounced(true)} actions={<>
+      <button type="button" className="btn btn--soft" onClick={() => setAnnounced(true)}>Lihat hasil</button>{download("Unduh hasil", "btn")}
+    </>}><p><strong>{result.name}</strong></p><p>{detail}</p></ResultDialog>
     <Viewer open={viewer !== null} onClose={() => setViewer(null)} name={result.name} images={images} start={viewer ?? 0} actions={download("Unduh", "btn btn--soft btn--sm")} />
   </div>;
 }

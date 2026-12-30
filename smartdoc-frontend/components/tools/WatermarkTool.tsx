@@ -10,7 +10,7 @@ import { usePreview } from "@/hooks/usePreview";
 import { useSourceResult } from "@/hooks/useSourceResult";
 import { useToolRun } from "@/hooks/useToolRun";
 import Dropzone from "./Dropzone";
-import PageImage from "./PageImage";
+import PagePreviews from "./PagePreviews";
 import PreviewStage from "./PreviewStage";
 import SourceCard, { ChosenFile } from "./SourceCard";
 import { EmptyTool, WorkForm } from "./ToolLayout";
@@ -58,9 +58,9 @@ export default function WatermarkTool({ guest, initialSourceId = null }: { guest
   const overlay = marking && text.trim() && <span className="mark-preview" aria-hidden="true"><span style={{ color, opacity, transform: `rotate(${-angle}deg)`, fontSize: `${FONT_SIZE / 5.95}cqw` }}>{text}</span></span>;
 
   return <ToolScreen tool="watermark" run={run} fileName={name} processingTitle="Menerapkan ke dokumen" againLabel="Proses berkas lain" onAgain={clear} onRetry={() => void start()}>
-    {!file && !sourceId ? <EmptyTool guest={guest}><Dropzone title="Pilih berkas PDF atau Word" accept=".pdf,.docx" guest={guest} onFiles={([next]) => { run.reset(); setFile(next); }} /></EmptyTool>
-      : <WorkForm label="Watermark dan sandi" guest={guest} locked={run.locked} disabled={(!file && !stored) || nothing || Boolean(textError) || (locking && !password)} error={run.error} submitLabel="Terapkan ke dokumen" onSubmit={() => void start()}
-        stage={<PreviewStage preview={preview} name={name || "pdf"}><div className="stage__single stage__single--mark"><PageImage src={preview.data?.thumbnails[0]} label="Halaman 1">{overlay}</PageImage></div>
+    {!file && !sourceId ? <EmptyTool tool="watermark" guest={guest}><Dropzone title="Pilih berkas PDF atau Word" accept=".pdf,.docx" guest={guest} onFiles={([next]) => { run.reset(); setFile(next); }} /></EmptyTool>
+      : <WorkForm label="Watermark dan sandi" guest={guest} locked={run.locked} disabled={(!file && !stored) || nothing || Boolean(textError) || (locking && !password)} submitLabel="Terapkan ke dokumen" onSubmit={() => void start()}
+        stage={<PreviewStage preview={preview} name={name || "pdf"}><PagePreviews name={name || "Dokumen"} images={preview.data?.thumbnails ?? []} total={preview.data?.total ?? 0} overlay={overlay} />
           {marking && <p className="hint stage__note">Gambaran saja. Ukuran dan letaknya menyesuaikan halaman hasil.</p>}</PreviewStage>}>
         {file ? <ChosenFile name={file.name} size={file.size} pages={preview.data?.total} onChange={clear} /> : <SourceCard state={source} onRetry={retrySource} onClear={clear} disabled={run.locked} />}
         <label className="switch"><span>Watermark teks</span><input type="checkbox" role="switch" checked={marking} onChange={(event) => setMarking(event.target.checked)} /></label>

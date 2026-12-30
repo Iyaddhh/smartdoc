@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select, func, update
+from sqlalchemy import select, func, or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import require_admin
 from app.core.response import ok_response
@@ -95,15 +95,21 @@ async def service_settings():
 
 
 @router.get("/users")
-async def users(search: str = Query("", max_length=255), page: int = Query(1, ge=1), db: AsyncSession = Depends(get_db)):
-    query = select(User)
-    if search:
-        query = query.where(User.email.ilike(f"%{search}%"))
-    total = (await db.execute(select(func.count()).select_from(query.subquery()))).scalar_one()
-    rows = (await db.execute(query.order_by(User.created_at.desc(), User.id).offset((page-1)*10).limit(10))).scalars().all()
-    return ok_response(data={"items": [{"id": str(row.id), "email": row.email, "role": row.role, "is_active": row.is_active,
-                             "email_verified": row.email_verified} for row in rows],
-                             "total": total, "page": page, "page_size": 10})
+async def users(search: str = Query("", max_length=255), group: Literal["", "inactive", "unverified"] = "",
+                page: int = Query(1, ge=1), db: AsyncSession = Depends(get_db)):
+    groups = {"inactive": User.is_active.is_(False), "unverified": User.email_verified.is_(False)}
+    found = [or_(User.email.icontains(search, autoescape=True), User.display_name.icontains(search, autoescape=True))] if search else []
+    counts = (await db.execute(select(func.count().label("all"), *(func.count().filter(rule).label(name) for name, rule in groups.items()))
+                               .select_from(User).where(*found))).one()._asdict()
+    # Select account metadata only, excluding password hashes and session tokens.
+    query = select(User.id, User.email, User.display_name, User.role, User.is_active, User.email_verified, User.created_at).where(*found)
+    if group:
+        query = query.where(groups[group])
+    rows = (await db.execute(query.order_by(User.created_at.desc(), User.id).offset((page-1)*10).limit(10))).all()
+    return ok_response(data={"items": [{"id": str(row.id), "email": row.email, "display_name": row.display_name, "role": row.role,
+                             "is_active": row.is_active, "email_verified": row.email_verified,
+                             "created_at": timestamp(row.created_at)} for row in rows],
+                             "total": counts[group or "all"], "counts": counts, "page": page, "page_size": 10})
 
 
 @router.get("/users/{user_id}")

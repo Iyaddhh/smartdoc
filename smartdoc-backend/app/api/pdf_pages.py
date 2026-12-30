@@ -24,15 +24,10 @@ from app.services.document_audit import record_document_activity
 from app.services.document_jobs import complete_job, fail_job, start_job
 from app.services.guest_pdf_pages import number_pdf, organize_pdf, parse_page_layout
 from app.services.job_files import staged_job_files
-from app.services.pdf_rendering import render_thumbnail
+from app.services.pdf_rendering import render_preview_pages
 
 router = APIRouter(tags=["PDF pages"], dependencies=[Depends(get_current_user)])
 NumberPosition = Literal["top-left", "top-center", "top-right", "bottom-left", "bottom-center", "bottom-right"]
-
-
-def preview_pdf(path: str):
-    count = validate_pdf_pages(path)
-    return count, [render_thumbnail(path, index, 60, "JPEG") for index in range(count)]
 
 
 @router.post("/api/organizer/info", dependencies=[Depends(preview_capacity)])
@@ -47,9 +42,9 @@ async def pdf_info(request: Request, inputs: list[UploadFile] = Depends(tool_inp
     with tempfile.TemporaryDirectory(prefix="pdf-pages-", dir=root) as directory:
         path = Path(directory) / "source.pdf"
         path.write_bytes(content)
-        count, thumbnails = await run_engine(preview_pdf, str(path))
-    return ok_response(data={"filename": file.filename, "format": "PDF", "total_pages": count,
-                             "file_size": len(content), "thumbnails": thumbnails})
+        preview = await run_engine(render_preview_pages, str(path))
+    return ok_response(data={"filename": file.filename, "format": "PDF", "total_pages": preview["total_pages"],
+                             "file_size": len(content), "thumbnails": preview["thumbnails"]})
 
 
 async def run_pdf_job(job_id: str, document_id: str, source: str, target: str, feature: str,

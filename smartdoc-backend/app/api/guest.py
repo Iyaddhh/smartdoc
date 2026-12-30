@@ -1,7 +1,5 @@
 """Public tools: transient files only; no Document, Job, or database dependency."""
 import asyncio
-import base64
-from io import BytesIO
 import shutil
 import tempfile
 import zipfile
@@ -23,7 +21,7 @@ from app.core.validators import ALLOWED_CONVERTER_EXTENSIONS, validate_and_read_
 from app.services.converter import async_convert_office_to_pdf, images_to_pdf, pdf_to_images, pdf_to_word
 from app.services.compressor import async_compress_pdf, async_compress_png, compress_jpg, compress_docx, compress_xlsx, compress_pptx
 from app.services.merger.pdf import merge_documents, insert_document
-from app.services.pdf_rendering import render_pdf_page
+from app.services.pdf_rendering import render_preview_pages
 from app.services.splitter import extract_pages_to_pdf, split_pdf_by_chunks, split_all_single_pages
 from app.services.watermark import apply_watermark_and_security
 from app.services.guest_pdf_pages import organize_pdf, number_pdf, parse_page_layout
@@ -160,20 +158,6 @@ async def process_files(feature: str, paths: list[Path], directory: Path, output
     return target
 
 
-def preview_pdf(path: Path) -> dict:
-    count = validate_pdf_pages(str(path))
-    thumbnails = []
-    for index in range(min(count, 50)):
-        page = render_pdf_page(str(path), index, 60)
-        try:
-            buffer = BytesIO()
-            page.save(buffer, format="JPEG", quality=65)
-            thumbnails.append("data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii"))
-        finally:
-            page.close()
-    return {"thumbnail": thumbnails[0] if thumbnails else "", "thumbnails": thumbnails, "total_pages": count}
-
-
 @router.post("/preview", dependencies=[Depends(preview_capacity)])
 @limiter.shared_limit(settings.PREVIEW_RATE_LIMIT, scope="guest-preview", key_func=client_ip, override_defaults=False)
 async def guest_preview(request: Request, file: UploadFile = File(...)):
@@ -187,7 +171,7 @@ async def guest_preview(request: Request, file: UploadFile = File(...)):
         path = directory / f"preview{ext}"
         path.write_bytes(content)
         pdf = await working_pdf(path)
-        return await run_sync(preview_pdf, pdf)
+        return await run_sync(render_preview_pages, str(pdf))
 
     task = asyncio.create_task(render())
     try:

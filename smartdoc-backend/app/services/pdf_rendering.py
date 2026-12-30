@@ -25,6 +25,21 @@ def preview_pdf_page(path: str, page: int = 1) -> dict:
     thumbnail = render_thumbnail(path, page - 1)
     return {"thumbnail": thumbnail, "thumbnails": [thumbnail], "total_pages": count}
 
+
+def preview_dpi(count: int) -> int:
+    """Readable pages for short documents, smaller images for long ones."""
+    return 110 if count <= 10 else 80 if count <= 25 else 60
+
+
+def render_preview_pages(path: str) -> dict:
+    """Every page as a JPEG data URL; the page limit is enforced by validate_pdf_pages."""
+    from app.core.validators import validate_pdf_pages
+    count = validate_pdf_pages(path)
+    dpi = preview_dpi(count)
+    thumbnails = [render_thumbnail(path, index, dpi, "JPEG") for index in range(count)]
+    return {"thumbnail": thumbnails[0] if thumbnails else "", "thumbnails": thumbnails, "total_pages": count}
+
+
 _engine_lock = RLock()
 
 
