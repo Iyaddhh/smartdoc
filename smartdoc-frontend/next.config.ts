@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   logging: { incomingRequests: { ignore: [/\/api\/auth\/google\/callback/] } },
   // Guest tools return the processed file directly; allow the backend's 300s job window.
-  experimental: { proxyTimeout: 330_000, proxyClientMaxBodySize: "102mb" },
+  experimental: { agentUpgrade: false, proxyTimeout: 330_000, proxyClientMaxBodySize: "102mb" },
   ...(isDocker ? { output: "standalone" } : {}),
   async headers() {
     const dev = process.env.NODE_ENV === "development";

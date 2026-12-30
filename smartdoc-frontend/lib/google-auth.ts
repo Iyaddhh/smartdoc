@@ -1,3 +1,6 @@
+/** Google sign-in only works on a local machine for now, so it is hidden everywhere (T-211). */
+export const showGoogle: boolean = false;
+
 const errors: Record<string, string> = {
   cancelled: "Login Google dibatalkan. Anda dapat mencoba lagi.",
   expired: "Permintaan Google telah berakhir atau sudah digunakan. Silakan mulai lagi.",

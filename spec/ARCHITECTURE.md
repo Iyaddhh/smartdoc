@@ -116,6 +116,7 @@ Onboarding juga menghormati error pemeriksaan sesi; gangguan layanan tidak menga
 | Route | Entry point utama |
 | --- | --- |
 | `/` | `components/home/HomePage.tsx` |
+| `/semua-alat` | `components/home/AllTools.tsx`, daftar alat publik tanpa hero; kartunya (`ToolCards.tsx`) dipakai bersama beranda |
 | Tujuh URL alat publik dan tujuh URL alat akun | `components/tools/*Tool.tsx` dengan prop `guest`, dalam `ToolScreen` |
 | `/login`, `/admin/login` | AuthScreen dengan role portal masing-masing |
 | `/register`, `/auth/[action]`, `/pengaturan`, `/administration/profile` | AuthScreen; action mencakup onboarding, verifikasi, forgot/reset password |

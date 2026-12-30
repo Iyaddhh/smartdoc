@@ -38,7 +38,7 @@ export default function ErrorScreen({ status, onRetry, busy = false, notice, hom
     <main className="wrap error-page" aria-labelledby="error-page-title">
       <StateArt kind={art[status]} width={190} />
       <div>
-        <h1 id="error-page-title"><span className="thin">{content.lead}</span> {content.title}</h1>
+        <h1 id="error-page-title">{content.lead} {content.title}</h1>
         <p>{content.description}</p>
         <div className="row">
           {onRetry && <button type="button" className="btn" onClick={onRetry} disabled={busy} aria-busy={busy}>{busy ? <><span className="spinner" aria-hidden="true" />Memeriksa layanan…</> : "Coba lagi"}</button>}

@@ -12,7 +12,7 @@ Instruksi dalam berkas ini menjadi satu acuan untuk seluruh repository, termasuk
 
 Versi Next.js yang terpasang dapat memiliki breaking changes pada API, convention, dan struktur berkas. Sebelum menulis kode frontend, baca panduan yang relevan di `smartdoc-frontend/node_modules/next/dist/docs/` dari root repository. Jika bekerja dari direktori frontend, path-nya adalah `node_modules/next/dist/docs/`. Perhatikan deprecation notices dan gunakan dokumentasi yang sesuai versi terpasang.
 
-Pembuatan aturan agent otomatis Next.js dinonaktifkan melalui `agentRules: false` pada `smartdoc-frontend/next.config.ts` agar instruksi tetap terpusat di berkas ini. `smartdoc-frontend/CLAUDE.md` hanya menunjuk ke berkas root ini, tanpa menyimpan aturan tambahan.
+Pembuatan aturan agent otomatis Next.js dinonaktifkan melalui `agentRules: false` dan `experimental.agentUpgrade: false` pada `smartdoc-frontend/next.config.ts` agar instruksi tetap terpusat di berkas ini. `smartdoc-frontend/CLAUDE.md` hanya menunjuk ke berkas root ini, tanpa menyimpan aturan tambahan.
 
 ## Dokumen acuan
 

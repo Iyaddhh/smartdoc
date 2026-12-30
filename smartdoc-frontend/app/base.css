@@ -10,10 +10,9 @@ img, svg { display: block; }
 img { max-width: 100%; }
 ul, ol { list-style: none; }
 h1, h2, h3 { line-height: 1.18; letter-spacing: -.028em; text-wrap: balance; overflow-wrap: anywhere; }
-h1 { font-size: 36px; font-weight: 800; }
+h1 { font-size: 36px; font-weight: 700; }
 h2 { font-size: 21px; font-weight: 700; }
 h3 { font-size: 18px; font-weight: 700; }
-.thin { font-weight: 300; }
 strong, b { font-weight: 600; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
 h1:focus, h1:focus-visible { outline: none; }

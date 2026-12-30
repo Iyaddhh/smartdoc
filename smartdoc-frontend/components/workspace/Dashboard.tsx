@@ -25,7 +25,7 @@ export default function Dashboard() {
   }), []);
   useEffect(() => { void load(); }, [load]);
   return <>
-    <header className="page-head"><div><h1><span className="thin">Halo{user?.display_name ? `, ${user.display_name}` : ""}.</span> Mau mengerjakan apa?</h1></div></header>
+    <header className="page-head"><div><h1>Halo{user?.display_name ? `, ${user.display_name}` : ""}. Mau mengerjakan apa?</h1></div></header>
     <nav className="tool-strip" aria-label="Alat dokumen">{tools.map((tool) => <Link key={tool.id} href={tool.accountHref}><ToolArt tool={tool.id} />{tool.name}</Link>)}</nav>
     <section aria-labelledby="recent-title">
       <div className="row row--between"><h2 id="recent-title">Hasil terakhir</h2>{recent && recent.items.length > 0 && <Link className="link" href="/riwayat-dokumen">Lihat semua riwayat</Link>}</div>

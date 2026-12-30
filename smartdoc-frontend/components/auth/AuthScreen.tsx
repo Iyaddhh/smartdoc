@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { Files, History, Lock, Mail, Scaling } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
 import { sessionFetch } from "@/lib/session";
@@ -11,16 +12,25 @@ import PageHeading from "@/components/ui/PageHeading";
 import TextField from "@/components/ui/TextField";
 import ErrorScreen from "@/components/errors/ErrorScreen";
 import Notice, { ErrorText } from "@/components/ui/Notice";
+import Logo from "@/components/ui/Logo";
 import StateArt from "@/components/ui/StateArt";
 import FileSheet from "@/components/ui/FileSheet";
+import HeroScene from "@/components/home/HeroScene";
+import { USER_LIMITS } from "@/lib/file-validation";
 import PublicShell from "@/components/layout/PublicShell";
 import LogoutPanel from "./LogoutPanel";
 import { showToast } from "@/components/Toast";
 import GoogleAuth from "./GoogleAuth";
-import { googleReturnCode } from "@/lib/google-auth";
+import { googleReturnCode, showGoogle } from "@/lib/google-auth";
+
+const benefits = [
+  { icon: History, text: "Unduh ulang hasil dari riwayat selama masih berlaku" },
+  { icon: Scaling, text: `Dokumen sampai ${USER_LIMITS.doc} MB, PowerPoint ${USER_LIMITS.pptx} MB` },
+  { icon: Files, text: "Kompres sampai 10 berkas sekaligus" },
+];
 
 type Mode = "login" | "register" | "forgot-password" | "reset-password" | "verify-email" | "check-email" | "onboarding";
-const headings: Record<Mode, [string, string]> = { login: ["Masuk ke", "SmartDoc"], register: ["Buat", "akun"], "forgot-password": ["Lupa", "password"], "reset-password": ["Buat password", "baru"], "verify-email": ["Buat", "password"], "check-email": ["Periksa", "email Anda"], onboarding: ["Lengkapi", "profil"] };
+const headings: Record<Mode, string> = { login: "Masuk ke SmartDoc", register: "Buat akun", "forgot-password": "Lupa password", "reset-password": "Buat password baru", "verify-email": "Buat password", "check-email": "Periksa email Anda", onboarding: "Lengkapi profil" };
 const intros: Partial<Record<Mode, string>> = {
   register: "Kami kirim tautan ke email Anda. Password dibuat setelah tautan dibuka.",
   "check-email": "Kalau alamat ini bisa didaftarkan, tautannya segera masuk. Lihat juga folder spam. Belum menerima email? Kirim ulang di bawah.",
@@ -86,19 +96,18 @@ export default function AuthScreen({ mode, role = "user", standalone = false }: 
   if (mode === "onboarding" && !isLoading && authErrorStatus) {
     return <ErrorScreen status={authErrorStatus} onRetry={authErrorStatus === 403 ? undefined : retryAuth} />;
   }
-  const [lead, accent] = mode === "login" && role === "admin" ? ["Masuk sebagai", "admin"] : headings[mode];
-  const title = <><span className="thin">{lead}</span> {accent}</>;
+  const title = mode === "login" && role === "admin" ? "Masuk sebagai admin" : headings[mode];
   const label = busy ? <><span className="spinner" aria-hidden="true" />Memproses…</> : isLoading ? "Memuat sesi…" : editingProfile ? "Simpan perubahan" : submitLabels[mode];
   const profileFields = mode === "onboarding" && <>
     <label className="field">Nama tampilan<input className="input" name="display_name" required maxLength={100} defaultValue={user?.display_name || ""} disabled={busy} /></label>
     <dl className="kv">{editingProfile && <div><dt>Email</dt><dd>{user?.email}</dd></div>}<div><dt>Zona waktu</dt><dd>WIB (UTC+7)</dd></div></dl>
   </>;
   const form = <form method="post" onSubmit={submit} className="stack" aria-busy={busy}>
-    {needsEmail && <label className="field">Email<TextField type="email" name="email" placeholder="nama@email.com" autoComplete="email" required disabled={busy} /></label>}
+    {needsEmail && <label className="field">Email<TextField icon={Mail} type="email" name="email" placeholder="nama@email.com" autoComplete="email" required disabled={busy} /></label>}
     {profileFields}
     {creatingPassword && <p className="muted">Buat password supaya Anda juga bisa masuk dengan email. Masuk dengan Google tetap bisa.</p>}
-    {needsPassword && <label className="field">Password<TextField type="password" name="password" placeholder={mode === "login" ? "Password Anda" : "Minimal 8 karakter"} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={8} maxLength={72} disabled={busy} /></label>}
-    {(mode === "verify-email" || creatingPassword) && <label className="field">Ulangi password<TextField type="password" name="confirm_password" placeholder="Ketik sekali lagi" required maxLength={72} autoComplete="new-password" disabled={busy} /></label>}
+    {needsPassword && <label className="field">Password<TextField icon={Lock} type="password" name="password" placeholder={mode === "login" ? "Password Anda" : "Minimal 8 karakter"} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={8} maxLength={72} disabled={busy} /></label>}
+    {(mode === "verify-email" || creatingPassword) && <label className="field">Ulangi password<TextField icon={Lock} type="password" name="confirm_password" placeholder="Ketik sekali lagi" required maxLength={72} autoComplete="new-password" disabled={busy} /></label>}
     {mode === "register" && <label className="check"><input type="checkbox" name="accept_terms" required disabled={busy} /><span>Saya menyetujui <Link className="link" href="/terms">ketentuan penggunaan</Link></span></label>}
     {mode === "login" && <div className="row row--between auth-options">
       <label className="check"><input type="checkbox" name="remember_me" disabled={busy} />Ingat saya 30 hari</label>
@@ -115,41 +124,46 @@ export default function AuthScreen({ mode, role = "user", standalone = false }: 
     <div className="settings-grid">
       <section className="panel stack" aria-labelledby="profile-title"><h2 id="profile-title">Profil</h2>{form}</section>
       <div className="stack stack--lg">
-        {user.role === "user" && <GoogleAuth intent="link" linked={user.google_linked} disabled={busy || isLoading} onBusyChange={setBusy} framed />}
+        {showGoogle && user.role === "user" && <GoogleAuth intent="link" linked={user.google_linked} disabled={busy || isLoading} onBusyChange={setBusy} framed />}
         <LogoutPanel />
       </div>
     </div>
   </section>;
-    return standalone ? <PublicShell sky><div className="wrap auth-profile">{profile}</div></PublicShell> : profile;
+    return standalone ? <PublicShell sky footer={false}><div className="wrap auth-profile">{profile}</div></PublicShell> : profile;
   }
 
   const done = mode === "reset-password" && message;
-  const card = <section className="auth-card">
+  const card = <div className="auth-paper">
+    <span className="auth-sheet auth-sheet--under" aria-hidden="true" /><span className="auth-sheet" aria-hidden="true" />
+    <section className="auth-card">
+    <div className="auth-letterhead" aria-hidden="true"><span className="logo"><Logo /></span></div>
     {mode === "check-email" && <StateArt kind="mail" />}
     {done ? <>
-      <StateArt kind="done" /><h1><span className="thin">Password</span> sudah diganti</h1>
+      <StateArt kind="done" /><h1>Password sudah diganti</h1>
       <p className="muted" role="status">Perangkat lain sudah dikeluarkan. Masuk lagi dengan password baru.</p>
       <Link className="btn btn--lg btn--block" href="/login">Masuk</Link>
     </> : <>
-      <h1>{title}</h1>
+      {/* The logo and the Masuk button already say it; screen readers still get the title. */}
+      <h1 className={mode === "login" && role === "user" ? "sr-only" : undefined}>{title}</h1>
       {intros[mode] && <p className="muted" role={mode === "check-email" ? "status" : undefined}>{intros[mode]}</p>}
       {form}
-      {role === "user" && ["login", "register"].includes(mode) && <GoogleAuth disabled={busy || isLoading} onBusyChange={setBusy} />}
-      {mode === "onboarding" && user?.role === "user" && <GoogleAuth intent="link" linked={user.google_linked} disabled={busy || isLoading} onBusyChange={setBusy} />}
+      {showGoogle && role === "user" && ["login", "register"].includes(mode) && <GoogleAuth disabled={busy || isLoading} onBusyChange={setBusy} />}
+      {showGoogle && mode === "onboarding" && user?.role === "user" && <GoogleAuth intent="link" linked={user.google_linked} disabled={busy || isLoading} onBusyChange={setBusy} />}
       {mode === "login" && role === "user" && <p className="auth-foot">Belum punya akun? <Link className="link" href="/register">Daftar</Link></p>}
       {mode === "register" && <p className="auth-foot">Sudah punya akun? <Link className="link" href="/login">Masuk</Link></p>}
       {["forgot-password", "verify-email", "check-email", "reset-password"].includes(mode) && <p className="auth-foot"><Link className="link" href="/login">Kembali ke halaman masuk</Link></p>}
     </>}
-  </section>;
+    </section>
+  </div>;
   const pitch = role === "user" && (mode === "login" || mode === "register");
-  return <PublicShell sky action={mode === "login" && role === "user" ? { href: "/register", label: "Daftar" } : undefined}>
-    <div className={`wrap auth${pitch ? " auth--split" : ""}`}>
+  return <PublicShell sky footer={false} action={mode === "login" && role === "user" ? { href: "/register", label: "Daftar" } : undefined}>
+    <div className="auth-stage"><HeroScene variant="auth" /><div className={`wrap auth${pitch ? " auth--split" : ""}`}>
       {pitch && <div className="auth-pitch">
-        <p className="auth-pitch__title">{mode === "login" ? <><span className="thin">Lanjutkan</span> dokumen Anda.</> : <><span className="thin">Cukup dengan</span> email Anda.</>}</p>
-        <p>{mode === "login" ? "Hasil tersimpan sementara di riwayat dan bisa diunduh ulang selama masih berlaku." : "Riwayat hasil, batas berkas lebih besar, kompres sampai 10 berkas sekaligus, dan preset watermark. Gratis."}</p>
-        <div className="auth-sheets" aria-hidden="true"><FileSheet name="docx" width={92} /><FileSheet name="pdf" width={110} /><FileSheet name="xlsx" width={92} /></div>
+        <p className="auth-pitch__title">{mode === "login" ? "Lanjutkan dokumen Anda." : "Cukup dengan email Anda."}</p>
+        <ul className="auth-benefits">{benefits.map(({ icon: Icon, text }) => <li key={text}><span aria-hidden="true"><Icon size={20} /></span>{text}</li>)}</ul>
+        <div className="home-fan auth-sheets" aria-hidden="true">{["xlsx", "docx", "pdf", "pptx", "jpg"].map((type) => <FileSheet key={type} name={type} width={type === "pdf" ? 124 : 102} />)}</div>
       </div>}
       {card}
-    </div>
+    </div></div>
   </PublicShell>;
 }

@@ -8,7 +8,7 @@ SmartDoc terasa seperti meja kerja dokumen: tenang, rapi, tidak kaku. Tiga ide m
 
 1. **Lembar kertas.** Sudut terlipat muncul di logo, ikon berkas, gambar alat dan gambar keadaan.
 2. **Warna mengikuti jenis berkas.** PDF merah, Word biru, Excel hijau, PowerPoint oranye, gambar ungu, ZIP biru utama. Warna ini hanya dipakai untuk berkas dan gambar alat, bukan untuk status.
-3. **Tebal dan tipis.** Judul besar memadukan bagian tipis (300) dan tebal (800). Selain itu cukup 400, 500, 600 dan 700.
+3. **Satu judul, satu ketebalan.** Judul memakai 700 dari awal sampai akhir; tidak mencampur kata tipis dan tebal dalam satu judul. Penekanan datang dari ukuran, jarak dan gambar. Isi 400, label 500 atau 600.
 
 Bahasa antarmuka Indonesia, kalimat pendek, huruf besar hanya di awal. Nama alat sama di semua tempat: Konversi, Kompresi, Pisah halaman, Gabung berkas, Atur halaman, Nomor halaman, Watermark & sandi. Status tiket tetap To Do, In Progress, In Review, Done dan Ditutup paksa sesuai keputusan pengguna.
 
@@ -30,7 +30,7 @@ Nilai acuan ada di `app/tokens.css`. Komponen memakai token, bukan nilai lepas. 
 | Gradasi | `--grad-sky` (latar halaman), `--grad-app` (latar workspace), `--grad-blue` (tombol utama), `--grad-bar` (progres) |
 | Radius | 12px isian, 18px kotak kecil, 24px panel, pil untuk tombol dan chip |
 
-Gradasi dipakai untuk latar, tombol utama, progres dan gambar alat. Area baca (daftar, tabel, formulir) tetap putih. Bayangan hanya dipakai pemberitahuan yang melayang.
+Gradasi dipakai untuk latar, tombol utama, progres dan gambar alat. Area baca (daftar, tabel, formulir) tetap putih. Bayangan hanya dipakai elemen yang melayang: pemberitahuan, header publik dan gambar berkas pada hero. Hero beranda berisi judul, satu kalimat pendek dan tombol ke semua alat. Di bawah hero dan pada halaman Semua alat, ketujuh alat berupa kartu biru muda yang seragam; warna hanya ada pada gambarnya, dengan bayangan dan tombol panah: tiga alat utama lebih besar, empat lainnya lebih kecil (dua kolom di HP). Halaman masuk, daftar dan password memakai latar yang sama dengan hero; di layar lebar masuk dan daftar menampilkan tiga manfaat akun dan gambar berkas di samping formulir, di HP hanya formulir. Halaman-halaman ini tidak memakai footer. Formulirnya berbentuk lembar kertas dengan sudut terlipat dan kop berisi logo; pada halaman masuk pengguna, logo menggantikan judul yang terlihat (judul tetap ada untuk pembaca layar). Latar hero beranda berlapis: cahaya warna lembut, titik halus dan lembaran kertas tembus pandang yang bergerak pelan di layar lebar dan diam di HP; gerakan berhenti bila pengguna memilih reduced motion.
 
 Huruf: Plus Jakarta Sans untuk seluruh UI, Outfit hanya untuk nama logo. Keduanya di-host sendiri lewat `next/font`; browser tidak menghubungi Google Fonts. Ukuran isi 15-16px; isian formulir 16px.
 
@@ -38,7 +38,7 @@ Huruf: Plus Jakarta Sans untuk seluruh UI, Outfit hanya untuk nama logo. Keduany
 
 | Bagian | Pedoman |
 | --- | --- |
-| Publik | Header, isi maksimum 1.168px, footer satu baris |
+| Publik | Header melayang berbentuk pil: ujung membulat, berjarak dari tepi layar, latar kaca tembus pandang, dan tetap di atas saat halaman digeser; "Semua alat" berbingkai dengan ikon dan "Masuk" memakai tombol utama biru dengan ikon, keduanya mendapat garis tegas, cincin lembut dan sedikit terangkat saat disentuh kursor, isi maksimum 1.168px, footer satu baris |
 | Workspace | Navigasi kiri 232px di atas gradasi, isi di permukaan putih dengan sudut kiri atas membulat |
 | Alat | Dua kolom: pratinjau di kiri, panel pilihan 360-392px di kanan. Di bawah 960px menjadi satu kolom |
 | HP (maks. 768px) | Header dengan logo dan tombol menu; menu layar penuh. Tombol utama alat menempel di bawah layar |
